@@ -23,6 +23,8 @@ describe("format du fichier", () => {
 
   test("JSON invalide refusé", () => refuse("{pas du json", "JSON invalide"));
   test("version inconnue refusée", () => refuse(JSON.stringify({ ...rectangle, version: 2 }), "version inconnue (2)"));
+  test("version manquante refusée", () => refuse(JSON.stringify({ room: rectangle.room }), "version manquante"));
+  test("JSON null refusé", () => refuse("null", "version manquante"));
   test("pièce manquante refusée", () => refuse(JSON.stringify({ version: 1 }), "pièce manquante"));
   test("nom manquant refusé", () =>
     refuse(JSON.stringify({ version: 1, room: { points: rectangle.room.points } }), "nom de pièce manquant"));
