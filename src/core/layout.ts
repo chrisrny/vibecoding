@@ -13,7 +13,8 @@ export function serializeLayout(room: Room, items: Placed[]) {
 
 export function parseLayout(text: string, catalog: CatalogItem[]): { room: Room; items: Placed[] } {
   const room = parsePlan(text);
-  const raw = JSON.parse(text).items ?? [];
+  const data = JSON.parse(text);
+  const raw = "items" in data ? data.items : [];
   if (!Array.isArray(raw)) refuse("meubles invalides, un tableau est attendu");
   const items: Placed[] = [];
   const boxes: Box[] = [];
