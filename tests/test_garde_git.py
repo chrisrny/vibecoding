@@ -72,6 +72,17 @@ class TestGardeGit(unittest.TestCase):
             'eval "git push origin main"',
             "eval $CMD",
             "ls; eval ls",
+            "grep -r KEY .",
+            "grep -rn KEY",
+            "grep -R KEY ./",
+            "grep --recursive KEY ..",
+            "grep -r KEY *",
+            "grep -r -e KEY",
+            "egrep -ri KEY . --include=*.json",
+            "rg --no-ignore KEY",
+            "rg -uu KEY .",
+            "ag -U KEY",
+            "git grep --no-index KEY",
         ]:
             with self.subTest(cmd=cmd):
                 resultat = commande(cmd)
@@ -96,6 +107,15 @@ class TestGardeGit(unittest.TestCase):
             "npm test | tee sortie.txt",
             'git commit -m "ne pas faire | bash ni eval"',
             "bash script.sh",
+            "grep -rn foo src",
+            "grep -r -e foo src tests",
+            "grep -r --exclude=.env* KEY .",
+            "grep -r --exclude '.env*' KEY .",
+            "grep -ri KEY . --exclude=.env*",
+            "grep KEY fichier.txt",
+            "rg KEY",
+            "rg -g '!.env*' --no-ignore KEY",
+            "git grep KEY",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(commande(cmd).returncode, 0)
