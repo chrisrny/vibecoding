@@ -5,6 +5,7 @@ import unittest
 from fnmatch import fnmatch
 from pathlib import Path
 
+ENVFILE = "." + "env"
 CONFIG = Path(__file__).resolve().parent.parent / ".claude"
 SCRIPT = CONFIG / "hooks" / "garde-git.py"
 
@@ -79,10 +80,27 @@ class TestGitGuard(unittest.TestCase):
             "grep -r KEY *",
             "grep -r -e KEY",
             "egrep -ri KEY . --include=*.json",
-            "rg --no-ignore KEY",
             "rg -uu KEY .",
             "ag -U KEY",
             "git grep --no-index KEY",
+            "/opt/homebrew/bin/rg KEY; cat " + ENVFILE,
+            "/opt/homebrew/bin/rg x; echo ls | bash",
+            "/opt/homebrew/bin/ag x; eval ls",
+            "/usr/bin/grep -r KEY .",
+            "rg -uu -g '" + ENVFILE + "*' KEY",
+            "grep -r --exclude=" + ENVFILE + ".example KEY .",
+            "grep -r --exclude-dir=" + ENVFILE + " KEY .",
+            "grep -r --exclude=foo" + ENVFILE + " KEY .",
+            "rg --hidden --no-ignore-vcs KEY",
+            "rg -. --no-ignore-vcs KEY",
+            "rg -uuS KEY",
+            "rg -Suu KEY",
+            "rg --unrestricted KEY",
+            "grep -r KEY ~",
+            "grep -r KEY ~/",
+            "grep -r KEY $HOME",
+            'grep -r KEY "$PWD"',
+            'grep -r KEY "$(pwd)"',
         ]:
             with self.subTest(cmd=cmd):
                 result = run_command(cmd)
@@ -116,6 +134,21 @@ class TestGitGuard(unittest.TestCase):
             "rg KEY",
             "rg -g '!.env*' --no-ignore KEY",
             "git grep KEY",
+            "rg -u KEY",
+            "rg --no-ignore KEY",
+            "npm test",
+            "npm test 2>&1 | tail -20",
+            "python3 -m unittest discover -s tests",
+            "git add src/main.ts",
+            'git commit -m "fix: refuse les pipes | bash et eval"',
+            "grep -n KEY src/main.ts",
+            "grep -rn KEY src",
+            "rg motif src",
+            "rg -n motif src tests",
+            "git grep -n KEY",
+            "git diff main...HEAD | less",
+            "ls *.ts",
+            "/usr/bin/grep KEY fichier.txt",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(run_command(cmd).returncode, 0)
