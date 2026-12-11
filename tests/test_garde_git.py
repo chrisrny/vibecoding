@@ -23,8 +23,8 @@ def run_command(cmd):
     return run_hook(json.dumps({"tool_input": {"command": cmd}}))
 
 
-class TestGardeGit(unittest.TestCase):
-    def test_bloque(self):
+class TestGitGuard(unittest.TestCase):
+    def test_blocks_commands(self):
         for cmd in [
             "git push origin main",
             "git push origin HEAD:main",
@@ -89,7 +89,7 @@ class TestGardeGit(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("Bloqué par garde-git : ", result.stderr)
 
-    def test_autorise(self):
+    def test_allows_commands(self):
         for cmd in [
             "git status",
             "git push -u origin feature/main-menu",
@@ -120,7 +120,7 @@ class TestGardeGit(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(run_command(cmd).returncode, 0)
 
-    def test_outils_de_lecture_bloques(self):
+    def test_read_tools_blocked(self):
         for name, tool_input in [
             ("Read", {"file_path": "/depot/.env"}),
             ("Read", {"file_path": "/depot/.env.staging"}),
@@ -136,7 +136,7 @@ class TestGardeGit(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("Bloqué par garde-git : ", result.stderr)
 
-    def test_outils_de_lecture_autorises(self):
+    def test_read_tools_allowed(self):
         for name, tool_input in [
             ("Read", {"file_path": "/depot/.env.example"}),
             ("Read", {"file_path": "/depot/src/main.ts"}),
@@ -146,11 +146,11 @@ class TestGardeGit(unittest.TestCase):
             with self.subTest(name=name, tool_input=tool_input):
                 self.assertEqual(run_tool(name, **tool_input).returncode, 0)
 
-    def test_hook_branche_sur_les_outils_de_lecture(self):
+    def test_hook_wired_on_read_tools(self):
         hooks = json.loads((CONFIG / "settings.json").read_text())["hooks"]["PreToolUse"]
         self.assertTrue(any(h["matcher"] == "Read|Grep|Glob" for h in hooks))
 
-    def test_permissions_de_lecture(self):
+    def test_read_permissions(self):
         rules = json.loads((CONFIG / "settings.json").read_text())["permissions"]["deny"]
         patterns = [r.removeprefix("Read(**/").removesuffix(")") for r in rules]
         for name, forbidden in [
@@ -166,7 +166,7 @@ class TestGardeGit(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(any(fnmatch(name, m) for m in patterns), forbidden)
 
-    def test_json_invalide(self):
+    def test_invalid_json(self):
         self.assertEqual(run_hook("pas du json").returncode, 0)
 
 
