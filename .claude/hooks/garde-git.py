@@ -16,6 +16,7 @@ SHORT_COMMAND = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 
 
 def segments(command):
+    command = command.replace("\n", ";")
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
