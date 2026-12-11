@@ -163,7 +163,7 @@ def search_targets(args):
 
 def rg_unrestricted(args):
     shorts = [a[1:] for a in args if re.fullmatch(r"-[A-Za-z.]+", a)]
-    if any(s.count("u") >= 2 for s in shorts) or "--unrestricted" in args:
+    if sum(s.count("u") for s in shorts) >= 2 or "--unrestricted" in args:
         return True
     hidden = "--hidden" in args or any("." in s for s in shorts)
     return hidden and any(re.fullmatch(r"--no-ignore[-a-z]*", a) for a in args)
@@ -219,7 +219,7 @@ def check(tokens, piped=False):
             if arg == "--delete" or SHORT_DELETE.fullmatch(arg) or (len(arg) > 1 and arg.startswith(":")):
                 return "suppression de branche distante interdite"
         for arg in args:
-            if not arg.startswith("-") and arg.lstrip("+").split(":")[-1] in ("main", "refs/heads/main"):
+            if not arg.startswith("-") and arg.lstrip("+").split(":")[-1] in ("main", "refs/heads/main", "heads/main"):
                 return "push direct vers main interdit, passe par une PR"
     rest, words = gh_words(tokens)
     if words[:2] == ["pr", "merge"]:
