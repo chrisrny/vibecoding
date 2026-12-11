@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node server/ideas.ts",
     "test": "tsc --noEmit && vitest run && python3 -m unittest discover -s tests"
   },
   "dependencies": {

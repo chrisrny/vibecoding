@@ -1,5 +1,6 @@
 import { totalCents } from "./core/budget";
 import { parseLayout, serializeLayout } from "./core/layout";
+import { parseProposal } from "./core/proposal";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
 import { parsePlan, type Box, type Room } from "./core/plan";
 import catalogData from "./catalog.json";
@@ -15,6 +16,10 @@ const rotateButton = document.querySelector<HTMLButtonElement>("#rotate")!;
 const removeButton = document.querySelector<HTMLButtonElement>("#remove")!;
 const saveButton = document.querySelector<HTMLButtonElement>("#save")!;
 const budget = document.querySelector<HTMLElement>("#budget")!;
+const requestInput = document.querySelector<HTMLInputElement>("#request")!;
+const ideasButton = document.querySelector<HTMLButtonElement>("#ideas")!;
+const applyButton = document.querySelector<HTMLButtonElement>("#apply")!;
+const cancelButton = document.querySelector<HTMLButtonElement>("#cancel")!;
 
 window.addEventListener("error", (event) => {
   message.textContent = `Erreur : ${event.message}`;
@@ -28,6 +33,8 @@ const scene = createScene(view);
 let room: Room = parsePlan(JSON.stringify(example));
 let items: Placed[] = [];
 let selected: number | null = null;
+let preview: Placed[] | null = null;
+let pending = false;
 scene.showRoom(room);
 
 const catalogItem = (placed: Placed) => catalog.find((c) => c.id === placed.catalogId)!;
@@ -35,15 +42,25 @@ const boxes = (except: number | null = null): Box[] =>
   items.flatMap((placed, i) => (i === except ? [] : [footprint(catalogItem(placed), placed)]));
 
 function refresh() {
+  const shown = preview ?? items;
   scene.showItems(
-    items.map((placed) => ({ box: footprint(catalogItem(placed), placed), height: catalogItem(placed).height, color: catalogItem(placed).color })),
-    selected,
+    shown.map((placed) => ({ box: footprint(catalogItem(placed), placed), height: catalogItem(placed).height, color: catalogItem(placed).color })),
+    preview ? null : selected,
+    preview !== null,
   );
-  rotateButton.disabled = removeButton.disabled = selected === null;
-  budget.textContent = `Budget : ${euros.format(totalCents(items, catalog) / 100)}`;
+  rotateButton.disabled = removeButton.disabled = selected === null || preview !== null;
+  applyButton.hidden = cancelButton.hidden = preview === null;
+  ideasButton.disabled = preview !== null || pending;
+  budget.textContent = `Budget : ${euros.format(totalCents(shown, catalog) / 100)}${preview ? " (aperçu)" : ""}`;
+}
+
+function previewing() {
+  if (preview) message.textContent = "Aperçu en cours : Appliquer ou Annuler d'abord.";
+  return preview !== null;
 }
 
 function add() {
+  if (previewing()) return;
   const item = catalog.find((c) => c.id === select.value)!;
   const spot = firstFreeSpot(item, room.points, boxes());
   if (!spot) {
@@ -59,7 +76,7 @@ function add() {
 const refusal = (box: Box) => (isValid(box, room.points, []) ? "chevaucherait un autre meuble" : "sortirait de la pièce");
 
 function turn() {
-  if (selected === null) return;
+  if (selected === null || previewing()) return;
   const item = catalogItem(items[selected]);
   const turned = rotate(items[selected], item);
   const box = footprint(item, turned);
@@ -73,7 +90,7 @@ function turn() {
 }
 
 function remove() {
-  if (selected === null) return;
+  if (selected === null || previewing()) return;
   items.splice(selected, 1);
   selected = null;
   message.textContent = "";
@@ -96,7 +113,7 @@ const CLICK_TOLERANCE = 4;
 let press: { x: number; y: number; onItem: boolean; dragging: boolean; refused: boolean; offsetX: number; offsetZ: number } | null = null;
 
 scene.canvas.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || preview) return;
   const picked = scene.pickItem(event);
   const point = scene.groundPoint(event);
   press = { x: event.clientX, y: event.clientY, onItem: false, dragging: false, refused: false, offsetX: 0, offsetZ: 0 };
@@ -146,6 +163,11 @@ input.addEventListener("change", async () => {
   const file = input.files?.[0];
   if (!file) return;
   try {
+    if (previewing()) return;
+    if (pending) {
+      message.textContent = "Idées en cours : attendre la réponse avant d'ouvrir un fichier.";
+      return;
+    }
     const next = parseLayout(await file.text(), catalog);
     if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) {
       message.textContent = "Ouverture annulée, aménagement conservé.";
@@ -164,12 +186,60 @@ input.addEventListener("change", async () => {
 });
 
 saveButton.addEventListener("click", () => {
+  if (previewing()) return;
   const blob = new Blob([JSON.stringify(serializeLayout(room, items), null, 2)], { type: "application/json" });
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "amenagement.json" });
   link.click();
   // Révoquée plus tard : Safari peut lire l'URL après le clic.
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   message.textContent = "Téléchargement de amenagement.json lancé.";
+});
+
+// Sans serveur local ou sans clé, tout le reste de l'app marche : seul ce bouton répond "IA non configurée".
+ideasButton.addEventListener("click", async () => {
+  pending = true;
+  refresh();
+  message.textContent = "Idées en cours...";
+  try {
+    let res: Response;
+    try {
+      res = await fetch("/api/ideas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room: { points: room.points }, catalog, request: requestInput.value }),
+      });
+    } catch {
+      message.textContent = "IA non configurée";
+      return;
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) {
+      message.textContent = data?.error ?? "IA non configurée";
+      return;
+    }
+    preview = parseProposal(JSON.stringify({ items: data.items }), room, catalog);
+    message.textContent = `Proposition de ${preview.length} meuble${preview.length > 1 ? "s" : ""} en aperçu.`;
+  } catch (err) {
+    message.textContent = (err as Error).message;
+  } finally {
+    pending = false;
+    refresh();
+  }
+});
+
+applyButton.addEventListener("click", () => {
+  if (!preview) return;
+  items = preview;
+  preview = null;
+  selected = null;
+  message.textContent = "Proposition appliquée.";
+  refresh();
+});
+
+cancelButton.addEventListener("click", () => {
+  preview = null;
+  message.textContent = "Proposition annulée, aménagement conservé.";
+  refresh();
 });
 
 refresh();

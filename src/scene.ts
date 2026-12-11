@@ -60,14 +60,14 @@ export function createScene(container: HTMLElement) {
     setControls(enabled: boolean) {
       controls.enabled = enabled;
     },
-    showItems(list: { box: Box; height: number; color: string }[], selected: number | null) {
+    showItems(list: { box: Box; height: number; color: string }[], selected: number | null, ghost = false) {
       for (const mesh of itemMeshes) {
         scene.remove(mesh);
         mesh.geometry.dispose();
         mesh.material.dispose();
       }
       itemMeshes = list.map(({ box, height, color }, i) => {
-        const material = new THREE.MeshLambertMaterial({ color });
+        const material = new THREE.MeshLambertMaterial({ color, transparent: ghost, opacity: ghost ? 0.45 : 1, depthWrite: !ghost });
         if (i === selected) material.emissive.set("#3a6ea5");
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.width, height, box.depth), material);
         mesh.position.set(box.x + box.width / 2, height / 2, box.z + box.depth / 2);
