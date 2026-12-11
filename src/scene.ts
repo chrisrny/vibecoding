@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { Placed } from "./core/placement";
 import { WALL_HEIGHT, wallBoxes, type Box, type Room } from "./core/plan";
+import { buildFurniture } from "./furniture";
 
 export function createScene(container: HTMLElement) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -21,7 +23,7 @@ export function createScene(container: HTMLElement) {
   const floorMaterial = new THREE.MeshLambertMaterial({ color: "#b89a74" });
   const wallMaterial = new THREE.MeshLambertMaterial({ color: "#d9d6cf" });
   let roomGroup = new THREE.Group();
-  let itemMeshes: THREE.Mesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>[] = [];
+  let itemGroups: THREE.Group[] = [];
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -60,27 +62,43 @@ export function createScene(container: HTMLElement) {
     setControls(enabled: boolean) {
       controls.enabled = enabled;
     },
-    showItems(list: { box: Box; height: number; color: string }[], selected: number | null) {
-      for (const mesh of itemMeshes) {
-        scene.remove(mesh);
-        mesh.geometry.dispose();
-        mesh.material.dispose();
+    showItems(list: { catalogId: string; box: Box; height: number; color: string; rotation: Placed["rotation"] }[], selected: number | null) {
+      for (const group of itemGroups) {
+        scene.remove(group);
+        const geometries = new Set<THREE.BufferGeometry>();
+        const materials = new Set<THREE.Material>();
+        group.traverse((child) => {
+          if (!(child instanceof THREE.Mesh)) return;
+          geometries.add(child.geometry);
+          if (Array.isArray(child.material)) child.material.forEach((m) => materials.add(m));
+          else materials.add(child.material);
+        });
+        geometries.forEach((g) => g.dispose());
+        materials.forEach((m) => m.dispose());
       }
-      itemMeshes = list.map(({ box, height, color }, i) => {
-        const material = new THREE.MeshLambertMaterial({ color });
-        if (i === selected) material.emissive.set("#3a6ea5");
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.width, height, box.depth), material);
-        mesh.position.set(box.x + box.width / 2, height / 2, box.z + box.depth / 2);
-        scene.add(mesh);
-        return mesh;
+      itemGroups = list.map(({ catalogId, box, height, color, rotation }, i) => {
+        const turned = rotation % 180 !== 0;
+        const group = buildFurniture(
+          { id: catalogId, width: turned ? box.depth : box.width, depth: turned ? box.width : box.depth, height, color },
+          rotation,
+        );
+        group.position.set(box.x + box.width / 2, 0, box.z + box.depth / 2);
+        group.traverse((child) => {
+          child.userData.itemIndex = i;
+          if (i === selected && child instanceof THREE.Mesh && child.material instanceof THREE.MeshLambertMaterial) {
+            child.material.emissive.set("#3a6ea5");
+          }
+        });
+        scene.add(group);
+        return group;
       });
     },
     pickItem(event: PointerEvent): number | null {
       aim(event);
       // Les murs comptent : un meuble caché derrière un mur ne s'attrape pas à travers lui.
-      const hit = raycaster.intersectObjects([...itemMeshes, ...roomGroup.children])[0];
-      const index = hit ? itemMeshes.indexOf(hit.object as (typeof itemMeshes)[number]) : -1;
-      return index === -1 ? null : index;
+      const hit = raycaster.intersectObjects([...itemGroups, ...roomGroup.children], true)[0];
+      const index = hit?.object.userData.itemIndex;
+      return typeof index === "number" ? index : null;
     },
     groundPoint(event: PointerEvent): { x: number; z: number } | null {
       aim(event);
