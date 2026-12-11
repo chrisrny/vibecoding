@@ -54,17 +54,17 @@ export function createScene(container: HTMLElement) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new RoomEnvironment();
   scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-  scene.environmentIntensity = 0.4;
+  scene.environmentIntensity = 0.45;
   envScene.dispose();
   pmrem.dispose();
 
-  const sun = new THREE.DirectionalLight("#fff5e6", 1.65);
+  const sun = new THREE.DirectionalLight("#ffe4c2", 1.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
-  sun.shadow.radius = 2.5;
-  scene.add(new THREE.HemisphereLight("#f2f6fb", "#8f7960", 0.32), sun, sun.target);
+  sun.shadow.radius = 4;
+  scene.add(new THREE.HemisphereLight("#fff1df", "#5c4634", 0.34), sun, sun.target);
 
   const camera = new THREE.PerspectiveCamera(45);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -86,7 +86,7 @@ export function createScene(container: HTMLElement) {
   const renderPass = new RenderPass(scene, camera);
   // Rayon et épaisseur en cm : les valeurs par défaut de GTAO supposent une scène en mètres.
   const aoPass = new GTAOPass(scene, camera, 1, 1);
-  aoPass.updateGtaoMaterial({ radius: 35, thickness: 12, distanceFallOff: 1, scale: 1.1 });
+  aoPass.updateGtaoMaterial({ radius: 35, thickness: 12, distanceFallOff: 1, scale: 1.15 });
   const outlinePass = new OutlinePass(new THREE.Vector2(1, 1), scene, camera);
   outlinePass.visibleEdgeColor.set("#3b82f6");
   outlinePass.hiddenEdgeColor.set("#1d4ed8");
