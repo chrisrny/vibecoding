@@ -150,6 +150,7 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 
 ## Décisions prises en route
 
+- 11/12 : extensions activées à la demande de l'humain : annuler/rétablir, vue 2D/cotes/passages, meubles personnalisés, liste de courses, éditeur de pièce. Origine : choix de l'humain.
 - 11/12 : dépôt public, `main` protégée (PR obligatoire, admin compris, pas de push forcé). Origine : contraintes du sujet.
 - 11/12 : Python stdlib et `unittest` pour le hook, pas de pytest. Origine : pytest absent, aucune dépendance à installer.
 - 11/12 : écarté l'idée d'analyser les transcriptions de session : elles contiennent des enregistrements d'identifiants. Origine : inspection du format, risque sur un dépôt public.
