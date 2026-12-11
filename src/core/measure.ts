@@ -87,7 +87,7 @@ export function wallDistances(box: Box, points: Point[]): WallDistance[] {
   return measureWalls(box, points).map(({ side, distance, from, to }) => ({ side, distance, from, to }));
 }
 
-export function tightPassages(boxes: Box[], points: Point[], minPassage = MIN_PASSAGE_CM): PassageAlert[] {
+export function tightPassages(boxes: Box[], points: Point[]): PassageAlert[] {
   const alerts: PassageAlert[] = [];
 
   for (let i = 0; i < boxes.length; i++) {
@@ -101,7 +101,7 @@ export function tightPassages(boxes: Box[], points: Point[], minPassage = MIN_PA
         const x1 = Math.min(a.x + a.width, b.x + b.width);
         const x2 = Math.max(a.x, b.x);
         const distance = x2 - x1;
-        if (distance > 0 && distance < minPassage) {
+        if (distance > 0 && distance < MIN_PASSAGE_CM) {
           const corridor: Box = { x: x1, z: zMin, width: distance, depth: zMax - zMin };
           // isValid vérifie qu'aucun mur ni meuble ne coupe le passage et qu'il reste dans la pièce (creux d'un U).
           if (isValid(corridor, points, boxes)) {
@@ -117,7 +117,7 @@ export function tightPassages(boxes: Box[], points: Point[], minPassage = MIN_PA
         const z1 = Math.min(a.z + a.depth, b.z + b.depth);
         const z2 = Math.max(a.z, b.z);
         const distance = z2 - z1;
-        if (distance > 0 && distance < minPassage) {
+        if (distance > 0 && distance < MIN_PASSAGE_CM) {
           const corridor: Box = { x: xMin, z: z1, width: xMax - xMin, depth: distance };
           if (isValid(corridor, points, boxes)) {
             const midX = Math.round((xMin + xMax) / 2);
@@ -130,7 +130,7 @@ export function tightPassages(boxes: Box[], points: Point[], minPassage = MIN_PA
 
   for (const box of boxes) {
     for (const wall of measureWalls(box, points)) {
-      if (wall.distance > 0 && wall.distance < minPassage && isValid(wall.corridor, points, boxes)) {
+      if (wall.distance > 0 && wall.distance < MIN_PASSAGE_CM && isValid(wall.corridor, points, boxes)) {
         alerts.push({
           kind: "wall",
           axis: wall.side === "left" || wall.side === "right" ? "x" : "z",
