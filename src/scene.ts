@@ -77,8 +77,10 @@ export function createScene(container: HTMLElement) {
     },
     pickItem(event: PointerEvent): number | null {
       aim(event);
-      const hit = raycaster.intersectObjects(itemMeshes)[0];
-      return hit ? itemMeshes.indexOf(hit.object as (typeof itemMeshes)[number]) : null;
+      // Les murs comptent : un meuble caché derrière un mur ne s'attrape pas à travers lui.
+      const hit = raycaster.intersectObjects([...itemMeshes, ...roomGroup.children])[0];
+      const index = hit ? itemMeshes.indexOf(hit.object as (typeof itemMeshes)[number]) : -1;
+      return index === -1 ? null : index;
     },
     groundPoint(event: PointerEvent): { x: number; z: number } | null {
       aim(event);

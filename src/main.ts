@@ -51,12 +51,15 @@ function add() {
   refresh();
 }
 
+const refusal = (box: Box) => (isValid(box, room.points, []) ? "chevaucherait un autre meuble" : "sortirait de la pièce");
+
 function turn() {
   if (selected === null) return;
   const item = catalogItem(items[selected]);
   const turned = rotate(items[selected], item);
-  if (!isValid(footprint(item, turned), room.points, boxes(selected))) {
-    message.textContent = `Rotation refusée : ${item.name} sortirait de la pièce ou chevaucherait un autre meuble.`;
+  const box = footprint(item, turned);
+  if (!isValid(box, room.points, boxes(selected))) {
+    message.textContent = `Rotation refusée : ${item.name} ${refusal(box)}.`;
     return;
   }
   items[selected] = turned;
@@ -68,6 +71,7 @@ function remove() {
   if (selected === null) return;
   items.splice(selected, 1);
   selected = null;
+  message.textContent = "";
   refresh();
 }
 
@@ -76,48 +80,62 @@ rotateButton.addEventListener("click", turn);
 removeButton.addEventListener("click", remove);
 
 window.addEventListener("keydown", (event) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return;
   if (event.key === "r" || event.key === "R") turn();
   else if (event.key === "Delete" || event.key === "Backspace") remove();
 });
 
-let drag: { offsetX: number; offsetZ: number; refused: boolean } | null = null;
+// Seuil en pixels : un clic qui tremble ne doit ni déplacer un meuble (il le réaimanterait) ni désélectionner pendant qu'on tourne la vue.
+const CLICK_TOLERANCE = 4;
+let press: { x: number; y: number; onItem: boolean; dragging: boolean; refused: boolean; offsetX: number; offsetZ: number } | null = null;
 
 scene.canvas.addEventListener("pointerdown", (event) => {
-  selected = scene.pickItem(event);
+  if (event.button !== 0) return;
+  const picked = scene.pickItem(event);
   const point = scene.groundPoint(event);
-  if (selected !== null && point) {
-    scene.setControls(false);
-    scene.canvas.setPointerCapture(event.pointerId);
-    drag = { offsetX: point.x - items[selected].x, offsetZ: point.z - items[selected].z, refused: false };
-  }
+  press = { x: event.clientX, y: event.clientY, onItem: false, dragging: false, refused: false, offsetX: 0, offsetZ: 0 };
+  if (picked === null || !point) return;
+  selected = picked;
+  Object.assign(press, { onItem: true, offsetX: point.x - items[picked].x, offsetZ: point.z - items[picked].z });
+  scene.setControls(false);
+  scene.canvas.setPointerCapture(event.pointerId);
   refresh();
 });
 
 scene.canvas.addEventListener("pointermove", (event) => {
-  if (!drag || selected === null) return;
+  if (!press?.onItem || selected === null) return;
+  if (!press.dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_TOLERANCE) return;
+  press.dragging = true;
   const point = scene.groundPoint(event);
   if (!point) return;
   const placed = items[selected];
   const item = catalogItem(placed);
-  const raw = { ...footprint(item, placed), x: point.x - drag.offsetX, z: point.z - drag.offsetZ };
+  const raw = { ...footprint(item, placed), x: point.x - press.offsetX, z: point.z - press.offsetZ };
   const others = boxes(selected);
   const moved = { ...raw, ...snap(raw, room.points, others) };
   if (!isValid(moved, room.points, others)) {
-    if (!drag.refused) message.textContent = `Déplacement refusé : ${item.name} sortirait de la pièce ou chevaucherait un autre meuble.`;
-    drag.refused = true;
+    if (!press.refused) message.textContent = `Déplacement refusé : ${item.name} ${refusal(moved)}.`;
+    press.refused = true;
     return;
   }
+  if (press.refused) message.textContent = "";
+  press.refused = false;
+  if (moved.x === placed.x && moved.z === placed.z) return;
   items[selected] = { ...placed, x: moved.x, z: moved.z };
   refresh();
 });
 
-function endDrag() {
-  drag = null;
+function endPress(event: PointerEvent) {
+  if (press && !press.onItem && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_TOLERANCE) {
+    selected = null;
+    refresh();
+  }
+  press = null;
   scene.setControls(true);
 }
-scene.canvas.addEventListener("pointerup", endDrag);
-scene.canvas.addEventListener("pointercancel", endDrag);
+scene.canvas.addEventListener("pointerup", endPress);
+scene.canvas.addEventListener("pointercancel", endPress);
 
 input.addEventListener("change", async () => {
   const file = input.files?.[0];
