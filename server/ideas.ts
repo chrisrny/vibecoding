@@ -93,9 +93,9 @@ export function createIdeasServer(provider: Provider | undefined): Server {
       send(res, 200, { items });
     } catch (error) {
       // Jamais le message ni le corps : ils peuvent citer la clé ou la réponse brute.
-      const { name, message } = error as Error;
-      console.error(`Idées : échec du fournisseur (${/^HTTP \d+$/.test(message) ? message : name})`);
-      if ((error as Error).name === "TimeoutError") return send(res, 504, { error: "L'IA n'a pas répondu en 15 s." });
+      const { name, message } = (error ?? {}) as Partial<Error>;
+      console.error(`Idées : échec du fournisseur (${/^HTTP \d+$/.test(message ?? "") ? message : name ?? typeof error})`);
+      if (name === "TimeoutError") return send(res, 504, { error: "L'IA n'a pas répondu en 15 s." });
       send(res, 502, { error: "L'IA a échoué ou sa réponse est illisible." });
     }
   });
