@@ -16,6 +16,7 @@ export function createScene(container: HTMLElement) {
   const camera = new THREE.PerspectiveCamera(45);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.maxPolarAngle = Math.PI / 2;
+  controls.minDistance = 50;
 
   const floorMaterial = new THREE.MeshLambertMaterial({ color: "#b89a74" });
   const wallMaterial = new THREE.MeshLambertMaterial({ color: "#d9d6cf" });

@@ -6,6 +6,10 @@ const view = document.querySelector<HTMLElement>("#view")!;
 const input = document.querySelector<HTMLInputElement>("#file")!;
 const message = document.querySelector<HTMLElement>("#message")!;
 
+window.addEventListener("error", (event) => {
+  message.textContent = `Erreur : ${event.message}`;
+});
+
 const scene = createScene(view);
 scene.showRoom(parsePlan(JSON.stringify(example)));
 
