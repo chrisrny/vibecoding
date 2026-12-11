@@ -6,12 +6,12 @@
     <link rel="icon" href="/assets/icon.svg" />
     <style>
       body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
-      header { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid #ccc; }
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; border-bottom: 1px solid #ccc; }
       label { position: relative; padding: 6px 14px; border: 1px solid #888; border-radius: 6px; cursor: pointer; }
       label:hover { background: #eee; }
       label:focus-within { outline: 2px solid #06c; }
       #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
-      select, button { font: inherit; padding: 6px 10px; }
+      select, button, input[type="text"] { font: inherit; padding: 6px 10px; }
       button:disabled { opacity: 0.5; }
       #message, #budget { margin: 0; }
       #budget { font-weight: 600; white-space: nowrap; }
@@ -27,6 +27,10 @@
       <button id="add" type="button">Ajouter</button>
       <button id="rotate" type="button" disabled>Tourner</button>
       <button id="remove" type="button" disabled>Supprimer</button>
+      <input id="request" type="text" maxlength="500" placeholder="Demande (facultatif)" aria-label="Demande pour les idées" />
+      <button id="ideas" type="button">Idées</button>
+      <button id="apply" type="button" hidden>Appliquer</button>
+      <button id="cancel" type="button" hidden>Annuler</button>
       <p id="budget"></p>
       <p id="message" role="alert"></p>
     </header>
