@@ -20,3 +20,23 @@ export function rotate(placed: Placed, item: CatalogItem): Placed {
     rotation: ((placed.rotation + 90) % 360) as Placed["rotation"],
   };
 }
+
+// Murs d'abord : à distance égale, le premier candidat trouvé reste, donc le mur gagne.
+function snapAxis(start: number, size: number, walls: number[], edges: number[]): number {
+  let best: number | undefined;
+  let bestDistance = SNAP_DISTANCE;
+  for (const target of [...walls, ...edges]) {
+    for (const candidate of [target, target - size]) {
+      const distance = Math.abs(candidate - start);
+      if (distance < bestDistance) [best, bestDistance] = [candidate, distance];
+    }
+  }
+  return best ?? Math.round(start / GRID) * GRID;
+}
+
+export function snap(box: Box, points: Point[], others: Box[]): { x: number; z: number } {
+  return {
+    x: snapAxis(box.x, box.width, points.map((p) => p[0]), others.flatMap((o) => [o.x, o.x + o.width])),
+    z: snapAxis(box.z, box.depth, points.map((p) => p[1]), others.flatMap((o) => [o.z, o.z + o.depth])),
+  };
+}
