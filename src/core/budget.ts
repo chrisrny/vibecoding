@@ -7,3 +7,9 @@ export function totalCents(items: Placed[], catalog: CatalogItem[]): number {
     return sum + entry.priceCents;
   }, 0);
 }
+
+const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+
+export function formatEuros(cents: number): string {
+  return euros.format(cents / 100);
+}
