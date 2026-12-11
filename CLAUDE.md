@@ -144,7 +144,7 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
 - Étape 2 fusionnée (PR #4 logique, #5 interface). La démo du "Fait quand" de l'étape 2 reste à faire par l'humain.
 - Étape 3 (sauvegarde et budget) dans la PR de `feature/sauvegarde-budget` ; sa démo reste à faire par l'humain.
-- Prochaine : étape 4 (optionnelle), après validation de l'encadrant.
+- Étape 4 (optionnelle) prête dans une PR brouillon de `feature/idees-ia`, non fusionnée : elle attend la validation de l'encadrant. Aucun appel réel n'a été fait (pas de clé).
 - Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `eval` et `echo ... | bash` non analysés, `grep -r` peut afficher une clé sans nommer `.env`, `.env.staging` et `server/.env` lisibles par l'outil de lecture ; noms du hook encore en français.
 
 ## Décisions prises en route
@@ -170,3 +170,7 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : Retour arrière supprime aussi le meuble sélectionné. Origine : choix de l'humain, le MacBook n'a pas de touche Suppr.
 - 11/12 : une position valide exige aussi le centre de l'emprise dans la pièce. Origine : choix de l'humain en validant le plan de l'étape 2 ; un meuble posé dans le creux d'un U avait ses 4 coins sur des murs sans qu'aucun mur ne le traverse.
 - 11/12 : `"items": null` refusé comme tout `items` qui n'est pas un tableau ; seul un `items` absent vaut liste vide. Origine : relecture de l'étape 3, règle non tranchée ; décision de l'agent pendant l'absence de l'humain, qui a demandé de trancher seul.
+- 11/12 : étape 4 préparée sans attendre la validation de l'encadrant, en PR brouillon non fusionnée. Origine : l'humain, absent, a demandé de continuer seul ; la fusion reste suspendue à l'encadrant.
+- 11/12 : modèle `claude-haiku-5-5`, réflexion désactivée pour que `max_tokens: 1024` serve à la réponse. Origine : tableau des modèles de la documentation de l'API consultée au début de l'étape, le moins cher de la famille actuelle.
+- 11/12 : types Node minimaux écrits à la main dans `server/node.d.ts` au lieu d'ajouter `@types/node`. Origine : toute dépendance se demande ; à remplacer par `@types/node` (MIT) si l'humain la valide.
+- 11/12 : pendant un aperçu de proposition, l'édition (ajout, glisser, rotation, suppression, ouverture, sauvegarde) est suspendue jusqu'à "Appliquer" ou "Annuler". Origine : décision de l'agent pour que "Annuler" rende exactement l'état d'avant.
