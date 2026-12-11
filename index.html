@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Aménagement 3D</title>
+    <link rel="icon" href="/assets/icon.svg" />
+    <style>
+      body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
+      header { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid #ccc; }
+      label { position: relative; padding: 6px 14px; border: 1px solid #888; border-radius: 6px; cursor: pointer; }
+      label:hover { background: #eee; }
+      label:focus-within { outline: 2px solid #06c; }
+      #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+      #message { margin: 0; }
+      #view { flex: 1; min-height: 0; overflow: hidden; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <label>Ouvrir<input id="file" type="file" accept=".json" /></label>
+      <p id="message" role="alert"></p>
+    </header>
+    <main id="view"></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

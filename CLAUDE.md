@@ -13,7 +13,7 @@ App web locale pour aménager une pièce de ma maison en 3D : je décris les mur
 - Longueurs en centimètres entiers, partout (fichiers, logique, tests). Une unité three.js = 1 cm, aucune conversion.
 - Repère vu du dessus : `x` vers la droite, `z` vers le bas du plan, `y` vers le haut. Le sol est à `y = 0`.
 - Une pièce = un polygone fermé à angles droits (rectangle, L, U, T...), donné par ses sommets dans l'ordre (sens libre, premier sommet non répété à la fin), sur la face intérieure des murs. Au moins 4 sommets, coordonnées entières positives ou nulles, pas de mur en biais, pas de sommet répété, pas de sommets alignés consécutifs, pas de côtés qui se croisent.
-- Murs : épaisseur 10 cm vers l'extérieur (côté donné par l'aire signée du polygone), hauteur 250 cm. Chaque mur est une boîte prolongée de 10 cm à ses deux bouts pour fermer les coins. Constantes dans le code, pas de réglage.
+- Murs : épaisseur 10 cm vers l'extérieur (côté donné par l'aire signée du polygone), hauteur 250 cm. Chaque mur est une boîte prolongée de 10 cm au bout qui forme un coin saillant, sans prolongement à un coin rentrant, pour fermer les coins sans dépasser dans la pièce. Constantes dans le code, pas de réglage.
 - Meuble du catalogue : `id`, `name`, `width` (selon `x` à rotation 0), `depth` (selon `z`), `height`, `priceCents`, `color` (`#RRGGBB`). Dimensions entières strictement positives, `height` au plus 250.
 - Meuble placé : `catalogId`, `x`, `z` (coin min `x`, min `z` de l'emprise au sol), `rotation` parmi 0, 90, 180, 270, sens horaire vu du dessus. À 90 et 270, largeur et profondeur s'échangent. Le même meuble du catalogue peut être placé plusieurs fois.
 - Aimantation pendant le glisser, axe `x` et axe `z` traités séparément : si un bord du meuble est à strictement moins de 5 cm d'un mur ou d'un bord d'un autre meuble, il s'y colle (contact exact), le plus proche gagnant et le mur en cas d'égalité ; sinon le coin est arrondi au multiple de 5 cm le plus proche, compté depuis 0 (`Math.round(v / 5) * 5`, donc 12,5 donne 15).
@@ -141,8 +141,9 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 
 ## Où on en est
 
-- Étape en cours : 0 (garde-fous écrits, pas encore fusionnés). Cadrage de l'app écrit et relu sur `docs/cadrage`.
-- Reste : fusionner la PR du cadrage, faire valider l'étape IA par l'encadrant. Ensuite, branche `fix/garde-git` : le hook laisse passer `sed` ou `awk` sur `.env`, `bash -c "..."`, `git push origin --delete`, `git push origin +branche` et `--mirror` ; `settings.json` interdit aussi de lire `.env.example`.
+- Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
+- Prochaine : étape 2 (les meubles).
+- Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `eval` et `echo ... | bash` non analysés, `grep -r` peut afficher une clé sans nommer `.env`, `.env.staging` et `server/.env` lisibles par l'outil de lecture ; noms du hook encore en français.
 
 ## Décisions prises en route
 
@@ -161,3 +162,4 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : ce fichier et `.claude/` sont versionnés malgré ma règle personnelle de ne pas laisser de trace d'outil dans un dépôt. Origine : le sujet du workshop l'impose ; exception du hook de commit limitée à ce dépôt.
 - 11/12 : IA par l'API d'Anthropic avec clé payante personnelle, à faire valider par l'encadrant. Origine : choix de l'humain.
 - 11/12 : l'agent commite, relit et fusionne lui-même ses PR, au lieu de l'humain. Origine : consigne de l'humain pendant le cadrage, à titre exceptionnel. Le "Fait quand" reste vérifié par l'humain.
+- 11/12 : murs prolongés aux seuls coins saillants. Origine : à l'étape 1, le prolongement aux deux bouts faisait dépasser un bloc de 10 x 10 cm dans le creux d'un L ; choix de l'humain.
