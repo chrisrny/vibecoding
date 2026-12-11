@@ -65,6 +65,33 @@ export const WALL_HEIGHT = 250;
 
 export type Box = { x: number; z: number; width: number; depth: number };
 
-export function wallBoxes(_points: Point[]): Box[] {
-  return [];
+const cross = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+
+// Épaisseur vers l'extérieur ; prolongement aux seuls coins saillants, sinon le mur dépasse dans la pièce.
+export function wallBoxes(points: Point[]): Box[] {
+  const n = points.length;
+  const at = (i: number) => points[(i + n) % n];
+  const orientation = Math.sign(points.reduce((sum, a, i) => sum + a[0] * at(i + 1)[1] - at(i + 1)[0] * a[1], 0));
+  const extension = (i: number) =>
+    Math.sign(cross(at(i - 1), at(i), at(i + 1))) === orientation ? WALL_THICKNESS : 0;
+  return points.map((a, i) => {
+    const b = at(i + 1);
+    const [startExt, endExt] = [extension(i), extension(i + 1)];
+    if (a[1] === b[1]) {
+      const outwardDown = Math.sign(b[0] - a[0]) * orientation < 0;
+      return {
+        x: a[0] < b[0] ? a[0] - startExt : b[0] - endExt,
+        z: outwardDown ? a[1] : a[1] - WALL_THICKNESS,
+        width: Math.abs(b[0] - a[0]) + startExt + endExt,
+        depth: WALL_THICKNESS,
+      };
+    }
+    const outwardRight = Math.sign(b[1] - a[1]) * orientation > 0;
+    return {
+      x: outwardRight ? a[0] : a[0] - WALL_THICKNESS,
+      z: a[1] < b[1] ? a[1] - startExt : b[1] - endExt,
+      width: WALL_THICKNESS,
+      depth: Math.abs(b[1] - a[1]) + startExt + endExt,
+    };
+  });
 }
