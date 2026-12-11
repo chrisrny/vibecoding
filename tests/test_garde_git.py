@@ -44,6 +44,22 @@ class TestGardeGit(unittest.TestCase):
             "git push --mirror",
             "git status\ngit push origin main",
             'bash -c "echo ok\ngit push -f"',
+            "# commentaire\ngit push origin main",
+            "ls # liste\ngit push -f",
+            "git push \\\n  origin main",
+            "cat \\\n  .env",
+            "cat <<EOF\nl'agent\nEOF\ngit push origin main",
+            "/usr/bin/git push origin main",
+            "gh api -X PUT repos/o/r/pulls/1/merge",
+            "gh api -X DELETE repos/o/r/git/refs/heads/x",
+            "diff .env.example .env",
+            "cp .env /tmp/x",
+            "sudo cat .env",
+            "cat .env*",
+            "dash -c 'git push origin main'",
+            "git push --force-with-lease",
+            "git push --prune origin",
+            "git push --all origin",
         ]:
             with self.subTest(cmd=cmd):
                 resultat = commande(cmd)
@@ -60,6 +76,10 @@ class TestGardeGit(unittest.TestCase):
             "sed -n p .env.example",
             'bash -c "echo ok"',
             'sh -c "cat .env.example"',
+            "git push origin feature/x --dry-run",
+            "git push -u origin HEAD",
+            'git commit -m "titre\n\ncorps avec git push origin main"',
+            "git branch -d feature/x",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(commande(cmd).returncode, 0)
