@@ -35,27 +35,14 @@ const PASSAGE_STYLE: MeasureStyle = {
   labelOrder: 13,
 };
 
-function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
 function createLabelSprite(text: string, style: MeasureStyle): THREE.Sprite {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 96;
   const ctx = canvas.getContext("2d")!;
 
-  drawRoundedRect(ctx, 6, 6, canvas.width - 12, canvas.height - 12, 18);
+  ctx.beginPath();
+  ctx.roundRect(6, 6, canvas.width - 12, canvas.height - 12, 18);
   ctx.fillStyle = style.background;
   ctx.fill();
   ctx.lineWidth = 5;

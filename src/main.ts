@@ -53,8 +53,9 @@ function refresh() {
     }),
     selected,
   );
-  const distances = selected === null ? [] : wallDistances(allBoxes[selected], room.points);
   const passages = tightPassages(allBoxes, room.points);
+  const alerted = new Set(passages.map((p) => `${p.from}|${p.to}`));
+  const distances = selected === null ? [] : wallDistances(allBoxes[selected], room.points).filter((d) => !alerted.has(`${d.from}|${d.to}`));
   scene.showMeasures(showMeasures ? distances : [], showMeasures ? passages : []);
   if (items.length === 0) {
     passagesBadge.textContent = "";
