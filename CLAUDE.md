@@ -143,7 +143,8 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 
 - Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
 - Étape 2 fusionnée (PR #4 logique, #5 interface) et étape 3 fusionnée (PR #6). Leurs démos du "Fait quand" restent à faire par l'humain.
-- Meubles en volumes simples (PR #8), correctifs garde-git (PR #9) et rendu réaliste (PR #10) fusionnés.
+- Meubles en volumes simples (PR #8), correctifs garde-git (PR #9) et rendu réaliste (PR #10) fusionnés ; exclusion des worktrees de Vitest (PR #11).
+- Rétrospective (`RETRO.md`) et notes de présentation (`PRESENTATION.md`) prêtes.
 - Prochaine : étape 4 (optionnelle), prête en PR brouillon #7, en attente de validation par l'encadrant.
 - Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `find -exec` et `xargs` vers `grep` ou `cat` ; les interpréteurs (`python3 -c`, `node -e`) ; `git show HEAD:.env` ; un `grep -r` récursif sur un sous-dossier (`grep -r clé server/`) ; un heredoc envoyé à un shell, analysé ligne à ligne ; une variable, `source` ou `"$(...)"` entre guillemets non analysés ; Grep et Glob ne voient que les noms de fichiers donnés, pas ceux que la recherche parcourt. Faux positifs connus : une commande qui nomme `.env` ou un joker sans le lire (message de commit avec `.env` entre backticks, regex `.*` en argument).
 
