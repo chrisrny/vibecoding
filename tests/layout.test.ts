@@ -72,10 +72,27 @@ describe("parseLayout", () => {
     expect(() => parseLayout(file({ customItems: [entry("perso-a", 80, 30)] }), [entry("perso-a", 10, 10)])).toThrow("Plan refusé : id personnalisé en double (perso-a)");
   });
 
-  test("valide les meubles personnalisés comme ceux créés dans l'interface", () => {
-    expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 0, 30), name: "" }] }), catalog)).toThrow("Meuble refusé : nom vide");
-    expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 80, 30), name: 42 }] }), catalog)).toThrow("Meuble refusé : nom invalide");
-    expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 80, 30), height: 251 }] }), catalog)).toThrow("Meuble refusé : hauteur invalide, entier entre 1 et 250 cm attendu");
+  test("valide les meubles personnalisés comme ceux créés dans l'interface, avec leur rang", () => {
+    expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 0, 30), name: "" }] }), catalog)).toThrow("Plan refusé : meuble personnalisé 1, nom vide");
+    expect(() => parseLayout(file({ customItems: [entry("perso-a", 80, 30), { ...entry("perso-b", 80, 30), name: 42 }] }), catalog)).toThrow("Plan refusé : meuble personnalisé 2, nom invalide");
+    expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 80, 30), height: 251 }] }), catalog)).toThrow("Plan refusé : meuble personnalisé 1, hauteur invalide, entier entre 1 et 250 cm attendu");
+  });
+
+  test("meuble placé qui vise un meuble personnalisé absent : refusé", () => {
+    expect(() => parseLayout(file({ items: [{ catalogId: "perso-x", x: 0, z: 0, rotation: 0 }] }), catalog)).toThrow('Plan refusé : meuble 1, catalogId inconnu ("perso-x")');
+  });
+
+  test("meuble personnalisé non placé : conservé à l'identique", () => {
+    const customItems = [entry("perso-etagere", 80, 30, 4999)];
+    const saved = serializeLayout(room, items, customItems);
+    const loaded = parseLayout(JSON.stringify(saved), catalog);
+    expect(loaded.customItems).toEqual(customItems);
+    expect(serializeLayout(loaded.room, loaded.items, loaded.customItems)).toEqual(saved);
+  });
+
+  test("tout ou rien : meubles personnalisés valides mais meuble placé invalide, refusé", () => {
+    const customItems = [entry("perso-etagere", 80, 30)];
+    expect(() => parseLayout(file({ customItems, items: [{ catalogId: "perso-etagere", x: -5, z: 0, rotation: 0 }] }), catalog)).toThrow("Plan refusé : meuble 1, hors de la pièce");
   });
 
   test("champs inconnus ignorés, prix du fichier compris", () => {
