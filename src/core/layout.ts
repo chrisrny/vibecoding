@@ -24,8 +24,11 @@ export function parseLayout(text: string, catalog: CatalogItem[]): { room: Room;
     const raw = entry as Record<string, unknown>;
     if (typeof raw.id !== "string" || !raw.id.startsWith("perso-")) refuse(`id personnalisé invalide (${JSON.stringify(raw.id)})`);
     if ([...catalog, ...customItems].some(({ id }) => id === raw.id)) refuse(`id personnalisé en double (${raw.id})`);
-    const item = createCustomItem(raw as Omit<CatalogItem, "id">, [...catalog, ...customItems]);
-    customItems.push({ ...item, id: raw.id });
+    try {
+      customItems.push({ ...createCustomItem(raw as Omit<CatalogItem, "id">, []), id: raw.id });
+    } catch (error) {
+      refuse(`meuble personnalisé ${index + 1}, ${(error as Error).message.replace("Meuble refusé : ", "")}`);
+    }
   });
   const itemsCatalog = [...catalog, ...customItems];
   const raw = "items" in data ? data.items : [];
