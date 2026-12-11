@@ -9,6 +9,9 @@ ENV = re.compile(r"(^|/)\.env([.*][^/]*)?$")
 GH_API = re.compile(r"/pulls/\d+/merge|/git/refs/")
 SHORT_FORCE = re.compile(r"-[a-zA-Z]*f[a-zA-Z]*")
 SHORT_DELETE = re.compile(r"-[a-zA-Z]*d[a-zA-Z]*")
+RECURSIVE = re.compile(r"-[a-zA-Z]*[rR][a-zA-Z]*|--(dereference-)?recursive")
+UNRESTRICTED = re.compile(r"-u+|-U|--(no-ignore\w*|unrestricted|skip-vcs-ignores|untracked|no-index|no-exclude-standard)")
+EXCLUDE_FLAGS = ("--exclude", "-g", "--glob", "--ignore")
 SHORT_COMMAND = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 
 
@@ -70,6 +73,35 @@ def command_word(tokens):
     return None
 
 
+def covers_project(target):
+    if target == "*":
+        return True
+    root = os.path.realpath(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    path = os.path.realpath(target)
+    return os.path.commonpath([root, path]) == path
+
+
+def unprotected_search(tokens, word):
+    """Recherche récursive sans exclusion des .env, dont la cible couvre la racine du dépôt."""
+    if word in ("grep", "egrep", "fgrep"):
+        risky = RECURSIVE
+        args = tokens[tokens.index(word) + 1:] if word in tokens else []
+    elif word in ("rg", "ag") or (word == "git" and "grep" in tokens):
+        risky = UNRESTRICTED
+        args = tokens[tokens.index("grep" if word == "git" else word) + 1:]
+    else:
+        return False
+    if not any(risky.fullmatch(a) for a in args):
+        return False
+    for i, arg in enumerate(args):
+        if ".env" in arg and (arg.startswith(EXCLUDE_FLAGS + ("!",)) or (i and args[i - 1] in EXCLUDE_FLAGS)):
+            return False
+    targets = [a for i, a in enumerate(args) if not a.startswith("-") and args[i - 1] not in ("-e", "--regexp")]
+    if not any(a in ("-e", "--regexp") for a in args):
+        targets = targets[1:]
+    return not targets or any(covers_project(t) for t in targets)
+
+
 def motif(tokens, piped=False):
     if not tokens:
         return None
@@ -95,7 +127,11 @@ def motif(tokens, piped=False):
     api = apres(tokens, "gh", "api")
     if api is not None and any(GH_API.search(arg) for arg in api):
         return "fusion ou suppression de branche par gh api interdite"
-    for arg in tokens:
+    if unprotected_search(tokens, word):
+        return "recherche récursive sans exclusion des .env : ajoute --exclude=.env* (grep) ou -g '!.env*' (rg, ag, git grep)"
+    for i, arg in enumerate(tokens):
+        if i and tokens[i - 1] in EXCLUDE_FLAGS:
+            continue
         if ENV.search(arg) and not arg.endswith(".env.example"):
             return f"accès à {arg} interdit (secrets)"
     imbriquee = sous_commande(tokens)
