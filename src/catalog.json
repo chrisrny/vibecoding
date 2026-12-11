@@ -1,0 +1,12 @@
+[
+  { "id": "lit-double", "name": "Lit double", "width": 160, "depth": 200, "height": 45, "priceCents": 19900, "color": "#8C6A4F" },
+  { "id": "armoire", "name": "Armoire", "width": 100, "depth": 60, "height": 200, "priceCents": 14900, "color": "#B08D6E" },
+  { "id": "canape", "name": "Canapé trois places", "width": 210, "depth": 90, "height": 85, "priceCents": 29900, "color": "#5B6E8C" },
+  { "id": "bureau", "name": "Bureau", "width": 120, "depth": 60, "height": 75, "priceCents": 8900, "color": "#D2B48C" },
+  { "id": "chaise", "name": "Chaise", "width": 45, "depth": 50, "height": 90, "priceCents": 2500, "color": "#6B4F3A" },
+  { "id": "table-basse", "name": "Table basse", "width": 100, "depth": 50, "height": 40, "priceCents": 4999, "color": "#A0522D" },
+  { "id": "etagere", "name": "Étagère", "width": 80, "depth": 30, "height": 180, "priceCents": 5900, "color": "#C8B28A" },
+  { "id": "commode", "name": "Commode", "width": 90, "depth": 45, "height": 80, "priceCents": 9900, "color": "#9C7B5B" },
+  { "id": "chevet", "name": "Table de chevet", "width": 40, "depth": 35, "height": 50, "priceCents": 1999, "color": "#7A5C44" },
+  { "id": "fauteuil", "name": "Fauteuil", "width": 75, "depth": 80, "height": 95, "priceCents": 12900, "color": "#7D8C5B" }
+]
