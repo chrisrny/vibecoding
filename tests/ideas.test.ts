@@ -1,4 +1,3 @@
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
 import { createIdeasServer } from "../server/ideas";
 
@@ -11,7 +10,7 @@ afterEach(() => server?.close());
 async function post(provider: ((prompt: string) => Promise<string>) | undefined, payload: unknown = body) {
   server = createIdeasServer(provider);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
+  const { port } = server.address() as { port: number };
   const res = await fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", body: JSON.stringify(payload) });
   return { status: res.status, json: await res.json() };
 }
