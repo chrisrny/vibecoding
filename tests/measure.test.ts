@@ -111,10 +111,10 @@ describe("passages étroits", () => {
     ]);
   });
 
-  test("seuil personnalisé respecté", () => {
-    expect(tightPassages([box(90, 150, 100, 80)], rect, 100)).toEqual([
-      { kind: "wall", axis: "x", distance: 90, from: [90, 190], to: [0, 190] },
-    ]);
-    expect(tightPassages([box(90, 150, 100, 80)], rect, 90)).toEqual([]);
+  test("couloir coupé en partie par un 3e meuble : signalé par les écarts de ce meuble, pas par le couloir entier", () => {
+    const alerts = tightPassages([box(0, 150, 40, 100), box(100, 150, 100, 100), box(50, 230, 30, 60)], rect);
+    expect(alerts.some((a) => a.from[0] === 40 && a.to[0] === 100)).toBe(false);
+    expect(alerts).toContainEqual({ kind: "item", axis: "x", distance: 10, from: [40, 240], to: [50, 240] });
+    expect(alerts).toContainEqual({ kind: "item", axis: "x", distance: 20, from: [80, 240], to: [100, 240] });
   });
 });
