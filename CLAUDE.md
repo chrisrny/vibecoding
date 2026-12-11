@@ -51,7 +51,7 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 - Pas de configuration pour une valeur qui ne change jamais, pas d'abstraction "pour plus tard".
 - Pas de reconnaissance automatique d'un plan (image, PDF) ; l'image du plan en calque est une extension.
 - Pas de murs en biais ou courbes, pas de plusieurs pièces ni d'étages, pas de portes ni de fenêtres dans le MVP.
-- Pas de nom, logo, image ni modèle 3D d'une enseigne réelle, pas de prix réels, pas de lien d'achat ni d'aspiration de catalogue. Meubles en volumes simples ; un modèle 3D seulement sous licence libre vérifiée, source citée.
+- Pas de logo, d'image ni de modèle 3D d'une enseigne réelle, pas de lien d'achat ni d'aspiration de catalogue. Les noms, dimensions et prix de vrais produits sont permis, relevés à la main à une date donnée. Meubles en volumes modélisés par nous ; un modèle 3D seulement sous licence libre vérifiée, source citée.
 - Pas d'export image ou vidéo.
 - Pas de version mobile ni tactile : navigateur de bureau seulement.
 - L'IA ne génère pas d'image, n'invente pas de meuble et n'applique rien sans confirmation.
@@ -62,7 +62,7 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 - Tests : Vitest pour la logique ; `unittest` (Python 3.15, bibliothèque standard) pour le hook.
 - Dépendances validées le 11/12 : `three` (MIT), `@types/three` (MIT), `vite` (MIT), `typescript` (Apache-2.0), `vitest` (MIT). Toute autre se demande avant, avec sa licence. L'étape 4 utilise `fetch` natif, pas de SDK.
 - Arborescence : logique pure dans `src/core/` (n'importe ni three.js ni le DOM, c'est elle qu'on teste) ; rendu et interface dans `src/` ; catalogue dans `src/catalog.json` ; serveur local de l'étape 4 dans `server/` ; tests dans `tests/` (`*.test.ts` et `test_*.py`) ; données fictives dans `tests/fixtures/`. Un fichier par responsabilité, pas plus.
-- Données : le plan de ma vraie maison vit hors du dépôt. Le dépôt ne contient que des plans et des prix fictifs.
+- Données : le plan de ma vraie maison vit hors du dépôt. Le dépôt ne contient que des plans fictifs ; les prix sont fictifs ou relevés sur de vrais produits.
 - Lancer l'app : `npm run dev`, puis ouvrir http://localhost:5173.
 - Lancer les tests : `npm test` (lance `tsc --noEmit`, puis `vitest run`, puis `python3 -m unittest discover -s tests`, enchaînés par `&&` pour que tout échec remonte), doit passer avant toute PR. Tant que `package.json` n'existe pas (avant l'étape 1) : `python3 -m unittest discover -s tests`.
 
@@ -140,7 +140,8 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - Meubles en volumes simples (PR #8), correctifs garde-git (PR #9) et rendu réaliste (PR #10) fusionnés ; exclusion des worktrees de Vitest (PR #11).
 - Extensions fusionnées : annuler/rétablir (PR #13), logique des meubles perso et de la liste de courses (PR #14), cotes et passages (PR #15 logique, #16 vue 2D), panneau latéral et sauvegarde des meubles perso (PR #17), éditeur de pièce rectangle et L (PR #19). Leurs démos restent à faire par l'humain. Toutes les extensions activées sont livrées.
 - Rendu poussé (PR #20) : occlusion ambiante, contour de sélection, matériaux vernis et tissus, plinthes, vue maquette, livres et coussins. Anciens worktrees et branches locales supprimés le 11/12 (seule `feature/idees-ia` reste).
-- PR #21 : glisser qui ne reconstruit que le meuble modifié, détails d'armoire, commode, bureau et chaise, éclairage plus chaud. PR suivante : 5 meubles de plus au catalogue (dimensions standard, noms génériques, prix fictifs), vue 2D sans ombre des murs.
+- PR #21 : glisser qui ne reconstruit que le meuble modifié, détails d'armoire, commode, bureau et chaise, éclairage plus chaud. PR #22 : 5 meubles de plus au catalogue (dimensions standard, noms génériques, prix fictifs), vue 2D sans ombre des murs.
+- PR suivante : 14 produits IKEA (noms, dimensions hors tout, prix France relevés le 11/12/2026) rendus avec les volumes des meubles génériques, KALLAX en cases, veinage discret sur les meubles blancs.
 - Prochaine : étape 4 (optionnelle), prête en PR brouillon #7, en attente de validation par l'encadrant.
 - Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `find -exec` et `xargs` vers `grep` ou `cat` ; les interpréteurs (`python3 -c`, `node -e`) ; `git show HEAD:.env` ; un `grep -r` récursif sur un sous-dossier (`grep -r clé server/`) ; un heredoc envoyé à un shell, analysé ligne à ligne ; une variable, `source` ou `"$(...)"` entre guillemets non analysés ; Grep et Glob ne voient que les noms de fichiers donnés, pas ceux que la recherche parcourt. Faux positifs connus : une commande qui nomme `.env` ou un joker sans le lire (message de commit avec `.env` entre backticks, regex `.*` en argument).
 
@@ -154,6 +155,7 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : app choisie, l'aménagement 3D. La stack passe de Python stdlib à TypeScript, Vite, three.js et Vitest ; Python reste pour le hook. Origine : une app 3D dans le navigateur ne se fait pas en Python stdlib.
 - 11/12 : l'IA est la dernière étape, optionnelle, derrière un serveur local qui garde la clé. Origine : le sujet interdit de dépendre d'un service payant.
 - 11/12 : catalogue maison fictif en volumes simples. Origine : droits sur les noms, images et modèles des enseignes.
+- 11/12 : règle levée pour les noms, dimensions et prix ; 14 produits IKEA ajoutés au catalogue à côté des meubles génériques, prix normal hors promotion relevé sur ikea.com/fr le 11/12/2026, non mis à jour. Pas de modèle 3D, d'image ni de lien de l'enseigne. Substitutions faute de fiche : EKERÖ pour un fauteuil, STEFAN pour une chaise en bois, HEMNES pour la commode, BESTÅ pour le banc TV ; chevet écarté (pas de prix France). Origine : demande de l'humain, workshop terminé.
 - 11/12 : aimantation aux murs et aux meubles proches, grille de 5 cm sinon ; rotation autour du centre tronquée en entiers. Origine : relecture du cadrage, un mur réel en x = 347 était intouchable avec une grille seule, et un 75 x 40 dérivait de 5 cm après deux rotations.
 - 11/12 : glisser à la souris gardé dans le MVP malgré le risque sur le temps ; pièces à angles droits de toute forme. Origine : choix de l'humain après la relecture.
 - 11/12 : un seul format de fichier pour le plan et la sauvegarde. Origine : relecture, l'étape 1 ouvrait un plan sans format défini.
