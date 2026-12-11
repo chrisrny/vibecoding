@@ -1,5 +1,5 @@
 import { totalCents } from "./core/budget";
-import { canRedo, canUndo, createHistory, pushHistory, redoHistory, resetHistory, undoHistory } from "./core/history";
+import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./core/history";
 import { parseLayout, serializeLayout } from "./core/layout";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
 import { parsePlan, type Box, type Room } from "./core/plan";
@@ -106,9 +106,11 @@ undoButton.addEventListener("click", undo);
 redoButton.addEventListener("click", redo);
 
 function restoreHistory(nextHistory: typeof history) {
+  if (nextHistory === history) return;
+  // Un ajout ou une suppression décale les index : garder la sélection viserait un autre meuble.
+  if (nextHistory.present.length !== items.length) selected = null;
   history = nextHistory;
   items = cloneItems(history.present);
-  if (selected !== null && selected >= items.length) selected = null;
   message.textContent = "";
   refresh();
 }
@@ -122,6 +124,7 @@ function redo() {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (press?.onItem) return;
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
   if ((event.metaKey || event.ctrlKey) && !event.altKey) {
@@ -204,7 +207,7 @@ input.addEventListener("change", async () => {
       return;
     }
     ({ room, items } = next);
-    history = resetHistory(cloneItems(items));
+    history = createHistory(cloneItems(items));
     selected = null;
     scene.showRoom(room);
     refresh();
