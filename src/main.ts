@@ -5,6 +5,7 @@ import { MIN_PASSAGE_CM, tightPassages, wallDistances } from "./core/measure";
 import { createCustomItem, parseEuroToCents } from "./core/custom-item";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
 import { parsePlan, type Box, type Room } from "./core/plan";
+import { buildRoom, type RoomShape } from "./core/room-editor";
 import { formatShoppingCsv, formatShoppingText } from "./core/shopping";
 import catalogData from "./catalog.json";
 import example from "./example.json";
@@ -26,6 +27,7 @@ const budget = document.querySelector<HTMLElement>("#budget")!;
 const passagesBadge = document.querySelector<HTMLElement>("#passages")!;
 const placedList = document.querySelector<HTMLOListElement>("#placed-list")!;
 const customForm = document.querySelector<HTMLFormElement>("#custom-form")!;
+const roomForm = document.querySelector<HTMLFormElement>("#room-form")!;
 const shoppingCsvButton = document.querySelector<HTMLButtonElement>("#shopping-csv")!;
 const shoppingCopyButton = document.querySelector<HTMLButtonElement>("#shopping-copy")!;
 
@@ -53,7 +55,8 @@ const scene = createScene(view);
 let room: Room = parsePlan(JSON.stringify(example));
 let items: Placed[] = [];
 const cloneItems = (placedItems: Placed[]) => placedItems.map((placed) => ({ ...placed }));
-let history = createHistory(cloneItems(items));
+const snapshot = () => ({ room, items: cloneItems(items) });
+let history = createHistory(snapshot());
 let selected: number | null = null;
 let viewMode: ViewMode = "3d";
 let showMeasures = true;
@@ -109,7 +112,7 @@ function refresh() {
 
 function commitItems(nextItems: Placed[]) {
   items = cloneItems(nextItems);
-  history = pushHistory(history, cloneItems(items));
+  history = pushHistory(history, snapshot());
 }
 
 function add() {
@@ -175,6 +178,35 @@ customForm.addEventListener("submit", (event) => {
     message.textContent = (err as Error).message;
   }
 });
+const roomShape = roomForm.querySelector<HTMLSelectElement>("select")!;
+roomShape.addEventListener("change", () => {
+  roomForm.querySelectorAll<HTMLElement>(".notch").forEach((field) => (field.hidden = roomShape.value !== "L"));
+});
+roomForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = new FormData(roomForm);
+  try {
+    const next = buildRoom(room.name, {
+      shape: form.get("shape") as RoomShape["shape"],
+      width: Number(form.get("width")),
+      depth: Number(form.get("depth")),
+      notchWidth: Number(form.get("notchWidth")),
+      notchDepth: Number(form.get("notchDepth")),
+    });
+    const misfits = items.filter((placed) => !isValid(footprint(catalogItem(placed), placed), next.points, []));
+    if (misfits.length > 0) {
+      message.textContent = `Pièce refusée : ne tiendraient plus : ${misfits.map((placed) => catalogItem(placed).name).join(", ")}.`;
+      return;
+    }
+    room = next;
+    commitItems(items);
+    scene.showRoom(room);
+    refresh();
+    message.textContent = `Pièce modifiée : ${next.points.length} sommets.`;
+  } catch (err) {
+    message.textContent = (err as Error).message;
+  }
+});
 shoppingCsvButton.addEventListener("click", () => {
   // Le BOM fait lire l'UTF-8 (accents) à Excel.
   download(`\uFEFF${formatShoppingCsv(items, catalog, room.name)}`, "text/csv;charset=utf-8", "liste-de-courses.csv");
@@ -205,9 +237,13 @@ redoButton.addEventListener("click", redo);
 function restoreHistory(nextHistory: typeof history) {
   if (nextHistory === history) return;
   // Un ajout ou une suppression décale les index : garder la sélection viserait un autre meuble.
-  if (nextHistory.present.length !== items.length) selected = null;
+  if (nextHistory.present.items.length !== items.length) selected = null;
   history = nextHistory;
-  items = cloneItems(history.present);
+  if (history.present.room !== room) {
+    room = history.present.room;
+    scene.showRoom(room);
+  }
+  items = cloneItems(history.present.items);
   message.textContent = "";
   refresh();
 }
@@ -282,7 +318,7 @@ scene.canvas.addEventListener("pointermove", (event) => {
 function endPress(event: PointerEvent) {
   if (press?.dragging && selected !== null && press.beforeDrag &&
     (items[selected].x !== press.beforeDrag[selected].x || items[selected].z !== press.beforeDrag[selected].z)) {
-    history = pushHistory(history, cloneItems(items));
+    history = pushHistory(history, snapshot());
   }
   if (press && !press.onItem && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_TOLERANCE) {
     selected = null;
@@ -306,7 +342,7 @@ input.addEventListener("change", async () => {
     ({ room, items } = next);
     catalog.splice(catalogData.length, catalog.length - catalogData.length, ...next.customItems);
     refreshCatalog();
-    history = createHistory(cloneItems(items));
+    history = createHistory(snapshot());
     selected = null;
     scene.showRoom(room);
     refresh();
