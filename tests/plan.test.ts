@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parsePlan } from "../src/core/plan";
+import { type Point, parsePlan, wallBoxes } from "../src/core/plan";
 import rectangle from "./fixtures/rectangle.json";
 import enL from "./fixtures/en-l.json";
 import enU from "./fixtures/en-u.json";
@@ -61,4 +61,34 @@ describe("forme de la pièce", () => {
     ));
   test("demi-tour sur un mur refusé", () =>
     refuse(plan([[0, 0], [400, 0], [400, 300], [400, 100], [0, 100]]), "sommets alignés autour de (400, 300)"));
+});
+
+describe("murs", () => {
+  const bothWays = (points: Point[]) => [points, [...points].reverse()];
+
+  test("rectangle : 4 murs à l'extérieur, prolongés aux coins, dans les deux sens", () => {
+    for (const points of bothWays(rectangle.room.points as Point[])) {
+      const boxes = wallBoxes(points);
+      expect(boxes).toHaveLength(4);
+      expect(boxes).toEqual(
+        expect.arrayContaining([
+          { x: -10, z: -10, width: 420, depth: 10 },
+          { x: 400, z: -10, width: 10, depth: 320 },
+          { x: -10, z: 300, width: 420, depth: 10 },
+          { x: -10, z: -10, width: 10, depth: 320 },
+        ]),
+      );
+    }
+  });
+
+  test("L : pas de prolongement au coin rentrant, dans les deux sens", () => {
+    for (const points of bothWays(enL.room.points as Point[])) {
+      expect(wallBoxes(points)).toEqual(
+        expect.arrayContaining([
+          { x: 250, z: 300, width: 260, depth: 10 },
+          { x: 250, z: 300, width: 10, depth: 160 },
+        ]),
+      );
+    }
+  });
 });
