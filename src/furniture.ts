@@ -13,6 +13,17 @@ export type FurnitureSpec = {
 
 const WOOD_TILE = 80;
 const FABRIC_TILE = 32;
+const ACCENT = "#c8a15a";
+const BOOK_COLORS = ["#7b2d26", "#2f4858", "#c9a66b", "#4a6b52", "#8a8d91", "#d8cfc0", "#5b3a5e", "#b5562f"];
+
+// Aléatoire déterministe : le même meuble a toujours les mêmes livres.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
 
 function scaleUVs(geometry: THREE.BufferGeometry, tileCm: number) {
   const pos = geometry.attributes.position;
@@ -72,12 +83,49 @@ function place(
   z0: number,
   z1: number,
   material: THREE.MeshStandardMaterial,
-) {
+): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
+  return mesh;
+}
+
+// Coussin debout, face bombée vers l'avant, incliné vers le dossier.
+function addThrowPillow(group: THREE.Group, size: number, xCenter: number, y0: number, zCenter: number, material: THREE.MeshStandardMaterial) {
+  const geometry = cushionGeo(size, 12, size, 4, 3).rotateX(Math.PI / 2);
+  const mesh = place(group, geometry, xCenter - size / 2, xCenter + size / 2, y0, y0 + size + 3, zCenter - 6, zCenter + 6, material);
+  mesh.rotation.x = -0.25;
+}
+
+function bookMaterials() {
+  return BOOK_COLORS.map((color) => createMaterial("fabric", color, 0));
+}
+
+// Rangée de livres debout de x0 à x1, posée en y0, hauteur au plus maxH, dos alignés sur zFront.
+function addBookRow(group: THREE.Group, x0: number, x1: number, y0: number, maxH: number, zFront: number, maxDepth: number, random: () => number, materials: THREE.MeshStandardMaterial[]) {
+  let x = x0 + 1 + random() * 4;
+  while (true) {
+    const thickness = 1.8 + random() * 3.2;
+    if (x + thickness > x1 - 1) break;
+    const height = maxH * (0.7 + random() * 0.3);
+    const depth = maxDepth * (0.75 + random() * 0.25);
+    const material = materials[Math.floor(random() * materials.length)];
+    place(group, roundedGeo(thickness, height, depth, 0.35, FABRIC_TILE, 1), x, x + thickness, y0, y0 + height, zFront - depth, zFront, material);
+    x += thickness + (random() < 0.12 ? 3 + random() * 6 : 0.15);
+  }
+}
+
+// Pile de livres couchés, centrée en xCenter.
+function addBookStack(group: THREE.Group, xCenter: number, y0: number, count: number, zCenter: number, random: () => number, materials: THREE.MeshStandardMaterial[]) {
+  let y = y0;
+  for (let i = 0; i < count; i++) {
+    const [w, d, t] = [20 + random() * 6, 14 + random() * 4, 2 + random() * 1.5];
+    const dx = (random() - 0.5) * 2;
+    place(group, roundedGeo(w, t, d, 0.35, FABRIC_TILE, 1), xCenter - w / 2 + dx, xCenter + w / 2 + dx, y, y + t, zCenter - d / 2, zCenter + d / 2, materials[Math.floor(random() * materials.length)]);
+    y += t;
+  }
 }
 
 function addBox(
@@ -149,6 +197,9 @@ function buildBed(group: THREE.Group, w: number, d: number, h: number, color: st
   addRounded(group, -hw + 4, hw - 4, frameTop, mattressTop, -hd + headD + 2, hd - 4, mattress, 2.8, FABRIC_TILE);
   addRounded(group, -hw + 3.5, hw - 3.5, mattressTop, mattressTop + 2.5, -hd + headD + 54, hd - 3.5, duvet, 1.4, FABRIC_TILE);
 
+  const throwMat = createMaterial("fabric", ACCENT, -0.1);
+  addRounded(group, -hw + 2, hw - 2, mattressTop + 1, mattressTop + 4, hd - 48, hd - 2, throwMat, 1.4, FABRIC_TILE);
+
   const pillowW = hw - 12;
   const pillowGeo = cushionGeo(pillowW, 6.5, 32, 2.4, 1.8);
   place(group, pillowGeo, -hw + 8, -4, mattressTop, mattressTop + 6.5, -hd + headD + 6, -hd + headD + 38, pillow);
@@ -216,6 +267,16 @@ function buildSeat(group: THREE.Group, w: number, d: number, h: number, color: s
     place(group, seatGeo, x0, x1, baseTop, seatTop, -hd + backD, hd, seatMat);
     place(group, backGeo, x0, x1, seatTop, h - 8, -hd + backD, -hd + backD + backCushionD, backMat);
   }
+
+  const accent = createMaterial("fabric", ACCENT, 0);
+  const pillow = cushions > 1 ? 36 : 32;
+  const pillowZ = -hd + backD + backCushionD + 7;
+  if (cushions > 1) {
+    addThrowPillow(group, pillow, -hw + armW + gap + pillow / 2 + 4, seatTop, pillowZ, accent);
+    addThrowPillow(group, pillow, hw - armW - gap - pillow / 2 - 4, seatTop, pillowZ, accent);
+  } else {
+    addThrowPillow(group, pillow, 0, seatTop, pillowZ, accent);
+  }
 }
 
 function buildDesk(group: THREE.Group, w: number, d: number, h: number, color: string) {
@@ -272,6 +333,7 @@ function buildCoffeeTable(group: THREE.Group, w: number, d: number, h: number, c
 
   addLegs(group, hw, hd, inset, legS, h - topT, leg);
   addRounded(group, -hw + inset + legS, hw - inset - legS, 11, 13.5, -hd + inset, hd - inset, shelf, 0.7);
+  addBookStack(group, -hw * 0.45, 13.5, 3, 0, seeded(w * 7 + d), bookMaterials());
   addRounded(group, -hw, hw, h - topT, h, -hd, hd, top, 1.4);
 }
 
@@ -291,9 +353,20 @@ function buildShelf(group: THREE.Group, w: number, d: number, h: number, color: 
   addBox(group, -hw + sideT, hw - sideT, 0, h, -hd, -hd + backT, back);
 
   const shelfGeo = roundedGeo(w - 2 * sideT, shelfT, d - backT, 0.5);
+  const random = seeded(w * 31 + h);
+  const books = bookMaterials();
+  const step = (h - shelfT) / (count - 1);
   for (let i = 0; i < count; i++) {
-    const y0 = (i * (h - shelfT)) / (count - 1);
+    const y0 = i * step;
     place(group, shelfGeo, -hw + sideT, hw - sideT, y0, y0 + shelfT, -hd + backT, hd, shelf);
+    if (i === count - 1) continue;
+    const [x0, x1, top, depth] = [-hw + sideT, hw - sideT, y0 + shelfT, d - backT - 3];
+    if (i === 2) {
+      addBookStack(group, x0 + (x1 - x0) * 0.3, top, 4, -hd + backT + depth / 2 + 1, random, books);
+      addBookRow(group, x0 + (x1 - x0) * 0.6, x1, top, step - shelfT - 4, hd - 2, depth, random, books);
+    } else {
+      addBookRow(group, x0, i % 2 ? x1 - (x1 - x0) * 0.25 : x1, top, step - shelfT - 4, hd - 2, depth, random, books);
+    }
   }
 }
 
@@ -353,6 +426,7 @@ function buildNightstand(group: THREE.Group, w: number, d: number, h: number, co
   place(group, wallGeo, -hw, -hw + wallT, legH + shelfT, cubbyTop, -hd, hd - handleD, body);
   place(group, wallGeo, hw - wallT, hw, legH + shelfT, cubbyTop, -hd, hd - handleD, body);
   addBox(group, -hw + wallT, hw - wallT, legH + shelfT, cubbyTop, -hd, -hd + 2, dark);
+  addBookStack(group, 0, legH + shelfT, 2, -1, seeded(w + d * 3), bookMaterials());
   addBox(group, -hw, hw, cubbyTop, h - topT, -hd, frontZ, dark);
   addRounded(group, -hw + 1.5, hw - 1.5, cubbyTop + 1.5, h - topT - 1.5, frontZ, hd - handleD, drawer, 0.6);
   addRounded(group, -3.5, 3.5, ym - 1.1, ym + 1.1, hd - handleD, hd, handle, 0.45);
@@ -373,7 +447,7 @@ export function buildFurniture(spec: FurnitureSpec, rotation: Placed["rotation"]
   else if (id === "etagere") buildShelf(group, w, d, h, color);
   else if (id === "commode") buildDresser(group, w, d, h, color);
   else if (id === "chevet") buildNightstand(group, w, d, h, color);
-  else addBox(group, -w / 2, w / 2, 0, h, -d / 2, d / 2, createMaterial("wood", color, 0));
+  else addRounded(group, -w / 2, w / 2, 0, h, -d / 2, d / 2, createMaterial("wood", color, 0), 1.5);
 
   // Sens horaire vu du dessus (x à droite, z vers le bas) : angle négatif autour de y.
   group.rotation.y = -THREE.MathUtils.degToRad(rotation);
