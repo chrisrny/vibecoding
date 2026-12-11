@@ -42,6 +42,8 @@ class TestGardeGit(unittest.TestCase):
             "git push origin :feature/x",
             "git push origin +feature/x",
             "git push --mirror",
+            "git status\ngit push origin main",
+            'bash -c "echo ok\ngit push -f"',
         ]:
             with self.subTest(cmd=cmd):
                 resultat = commande(cmd)
