@@ -54,7 +54,7 @@ def motif(tokens):
             if not arg.startswith("-") and arg.lstrip("+").split(":")[-1] in ("main", "refs/heads/main"):
                 return "push direct vers main interdit, passe par une PR"
     if apres(tokens, "gh", "pr", "merge") is not None:
-        return "la fusion d'une PR est réservée à un humain"
+        return "pas de fusion en ligne de commande : fusionne par l'outil de PR, après la relecture décrite dans Workflow"
     if tokens[0] in LECTEURS:
         for arg in tokens[1:]:
             if ENV.search(arg) and not arg.endswith(".env.example"):
