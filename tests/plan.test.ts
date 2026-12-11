@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { type Point, parsePlan, wallBoxes } from "../src/core/plan";
+import { type Box, type Point, parsePlan, wallBoxes } from "../src/core/plan";
 import rectangle from "./fixtures/rectangle.json";
-import enL from "./fixtures/en-l.json";
-import enU from "./fixtures/en-u.json";
-import murBiais from "./fixtures/mur-biais.json";
+import lShape from "./fixtures/en-l.json";
+import uShape from "./fixtures/en-u.json";
+import slantedWall from "./fixtures/mur-biais.json";
 
 const plan = (points: unknown) => JSON.stringify({ version: 1, room: { name: "Test", points } });
 
@@ -25,6 +25,13 @@ describe("format du fichier", () => {
   test("version inconnue refusée", () => refuse(JSON.stringify({ ...rectangle, version: 2 }), "version inconnue (2)"));
   test("version manquante refusée", () => refuse(JSON.stringify({ room: rectangle.room }), "version manquante"));
   test("JSON null refusé", () => refuse("null", "version manquante"));
+  test("pièce nulle refusée", () => refuse(JSON.stringify({ version: 1, room: null }), "pièce manquante"));
+  test("sommet qui n'est pas une paire refusé", () =>
+    refuse(plan([[0, 0], 5, [400, 300], [0, 300]]), "sommet 2 invalide (5), coordonnées entières positives ou nulles attendues"));
+  test("sommet à 3 valeurs refusé", () =>
+    refuse(plan([[0, 0], [400, 0, 0], [400, 300], [0, 300]]), "sommet 2 invalide ([400,0,0]), coordonnées entières positives ou nulles attendues"));
+  test("coordonnée en texte refusée", () =>
+    refuse(plan([[0, 0], ["400", 0], [400, 300], [0, 300]]), 'sommet 2 invalide (["400",0]), coordonnées entières positives ou nulles attendues'));
   test("pièce manquante refusée", () => refuse(JSON.stringify({ version: 1 }), "pièce manquante"));
   test("nom manquant refusé", () =>
     refuse(JSON.stringify({ version: 1, room: { points: rectangle.room.points } }), "nom de pièce manquant"));
@@ -37,7 +44,7 @@ describe("format du fichier", () => {
 });
 
 describe("forme de la pièce", () => {
-  for (const fixture of [rectangle, enL, enU]) {
+  for (const fixture of [rectangle, lShape, uShape]) {
     test(`${fixture.room.name} acceptée dans les deux sens`, () => {
       expect(parsePlan(JSON.stringify(fixture)).points).toEqual(fixture.room.points);
       const inverse = [...fixture.room.points].reverse();
@@ -48,7 +55,7 @@ describe("forme de la pièce", () => {
   test("moins de 4 sommets refusé", () => refuse(plan([[0, 0], [400, 0], [400, 300]]), "il faut au moins 4 sommets (3 donnés)"));
   test("sommet répété refusé", () =>
     refuse(plan([[0, 0], [400, 0], [400, 300], [0, 300], [0, 0]]), "sommet (0, 0) répété"));
-  test("mur en biais refusé", () => refuse(JSON.stringify(murBiais), "mur en biais entre (400, 300) et (10, 305)"));
+  test("mur en biais refusé", () => refuse(JSON.stringify(slantedWall), "mur en biais entre (400, 300) et (10, 305)"));
   test("sommets alignés refusés", () =>
     refuse(plan([[0, 0], [200, 0], [400, 0], [400, 300], [0, 300]]), "sommets alignés autour de (200, 0)"));
   test("côtés qui se croisent refusés", () =>
@@ -66,31 +73,38 @@ describe("forme de la pièce", () => {
 });
 
 describe("murs", () => {
-  const bothWays = (points: Point[]) => [points, [...points].reverse()];
+  const sorted = (boxes: Box[]) => [...boxes].sort((a, b) => a.x - b.x || a.z - b.z || a.width - b.width || a.depth - b.depth);
+  const cases: [string, Point[], Box[]][] = [
+    ["rectangle", rectangle.room.points as Point[], [
+      { x: -10, z: -10, width: 420, depth: 10 },
+      { x: 400, z: -10, width: 10, depth: 320 },
+      { x: -10, z: 300, width: 420, depth: 10 },
+      { x: -10, z: -10, width: 10, depth: 320 },
+    ]],
+    ["L", lShape.room.points as Point[], [
+      { x: -10, z: -10, width: 520, depth: 10 },
+      { x: 500, z: -10, width: 10, depth: 320 },
+      { x: 250, z: 300, width: 260, depth: 10 },
+      { x: 250, z: 300, width: 10, depth: 160 },
+      { x: -10, z: 450, width: 270, depth: 10 },
+      { x: -10, z: -10, width: 10, depth: 470 },
+    ]],
+    ["U", uShape.room.points as Point[], [
+      { x: -10, z: -10, width: 620, depth: 10 },
+      { x: 600, z: -10, width: 10, depth: 420 },
+      { x: 390, z: 400, width: 220, depth: 10 },
+      { x: 390, z: 150, width: 10, depth: 260 },
+      { x: 200, z: 150, width: 200, depth: 10 },
+      { x: 200, z: 150, width: 10, depth: 260 },
+      { x: -10, z: 400, width: 220, depth: 10 },
+      { x: -10, z: -10, width: 10, depth: 420 },
+    ]],
+  ];
 
-  test("rectangle : 4 murs à l'extérieur, prolongés aux coins, dans les deux sens", () => {
-    for (const points of bothWays(rectangle.room.points as Point[])) {
-      const boxes = wallBoxes(points);
-      expect(boxes).toHaveLength(4);
-      expect(boxes).toEqual(
-        expect.arrayContaining([
-          { x: -10, z: -10, width: 420, depth: 10 },
-          { x: 400, z: -10, width: 10, depth: 320 },
-          { x: -10, z: 300, width: 420, depth: 10 },
-          { x: -10, z: -10, width: 10, depth: 320 },
-        ]),
-      );
-    }
-  });
-
-  test("L : pas de prolongement au coin rentrant, dans les deux sens", () => {
-    for (const points of bothWays(enL.room.points as Point[])) {
-      expect(wallBoxes(points)).toEqual(
-        expect.arrayContaining([
-          { x: 250, z: 300, width: 260, depth: 10 },
-          { x: 250, z: 300, width: 10, depth: 160 },
-        ]),
-      );
-    }
-  });
+  for (const [name, points, expected] of cases) {
+    test(`${name} : murs à l'extérieur, prolongés aux seuls coins saillants, dans les deux sens`, () => {
+      expect(sorted(wallBoxes(points))).toEqual(sorted(expected));
+      expect(sorted(wallBoxes([...points].reverse()))).toEqual(sorted(expected));
+    });
+  }
 });
