@@ -27,9 +27,9 @@ describe("createCustomItem", () => {
   it.each([
     [{ name: " ", width: 1, depth: 1, height: 1, priceCents: 0, color: "#000000" }, "nom"],
     [{ name: "x".repeat(61), width: 1, depth: 1, height: 1, priceCents: 0, color: "#000000" }, "60"],
-    [{ name: "x", width: 0, depth: 1, height: 1, priceCents: 0, color: "#000000" }, "width"],
-    [{ name: "x", width: 1, depth: 1001, height: 1, priceCents: 0, color: "#000000" }, "depth"],
-    [{ name: "x", width: 1, depth: 1, height: 251, priceCents: 0, color: "#000000" }, "height"],
+    [{ name: "x", width: 0, depth: 1, height: 1, priceCents: 0, color: "#000000" }, "largeur"],
+    [{ name: "x", width: 1, depth: 1001, height: 1, priceCents: 0, color: "#000000" }, "profondeur"],
+    [{ name: "x", width: 1, depth: 1, height: 251, priceCents: 0, color: "#000000" }, "hauteur"],
     [{ name: "x", width: 1, depth: 1, height: 1, priceCents: -1, color: "#000000" }, "prix"],
     [{ name: "x", width: 1, depth: 1, height: 1, priceCents: 0, color: "red" }, "couleur"],
   ] as const)("refuse une saisie invalide (%s)", (input, cause) => {
