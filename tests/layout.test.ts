@@ -53,6 +53,7 @@ describe("parseLayout", () => {
 
   test("items pas un tableau : refusé", () => {
     expect(load({ items: {} })).toThrow("Plan refusé : meubles invalides, un tableau est attendu");
+    expect(load({ items: null })).toThrow("Plan refusé : meubles invalides, un tableau est attendu");
   });
 
   test("meuble pas un objet : refusé", () => {
@@ -85,6 +86,13 @@ describe("parseLayout", () => {
       "Plan refusé : meuble 1, hors de la pièce",
     );
     expect(load({ items: [{ catalogId: "a", x: 400, z: 350, rotation: 0 }] })).toThrow("hors de la pièce");
+    expect(load({ items: [{ catalogId: "a", x: 401, z: 0, rotation: 0 }] })).toThrow("hors de la pièce");
+    expect(load({ items: [{ catalogId: "a", x: 200, z: 280, rotation: 0 }] })).toThrow("hors de la pièce");
+  });
+
+  test("emprise tournée : largeur et profondeur échangées", () => {
+    const turned = [{ catalogId: "a", x: 450, z: 0, rotation: 90 }];
+    expect(parseLayout(file({ items: turned }), catalog).items).toEqual(turned);
   });
 
   test("chevauchement : refusé, meuble nommé", () => {

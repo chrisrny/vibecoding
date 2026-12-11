@@ -24,4 +24,8 @@ describe("totalCents", () => {
     const withPrice = { ...placed("c"), priceCents: 99999 };
     expect(totalCents([withPrice], catalog)).toBe(1);
   });
+
+  test("catalogId inconnu : erreur claire", () => {
+    expect(() => totalCents([placed("zzz")], catalog)).toThrow('Budget impossible : catalogId inconnu ("zzz")');
+  });
 });
