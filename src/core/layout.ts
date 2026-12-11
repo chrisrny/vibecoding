@@ -14,7 +14,10 @@ export function serializeLayout(room: Room, items: Placed[]) {
 export function parseLayout(text: string, catalog: CatalogItem[]): { room: Room; items: Placed[] } {
   const room = parsePlan(text);
   const data = JSON.parse(text);
-  const raw = "items" in data ? data.items : [];
+  return { room, items: parseItems("items" in data ? data.items : [], room, catalog) };
+}
+
+export function parseItems(raw: unknown, room: Room, catalog: CatalogItem[]): Placed[] {
   if (!Array.isArray(raw)) refuse("meubles invalides, un tableau est attendu");
   const items: Placed[] = [];
   const boxes: Box[] = [];
@@ -36,5 +39,5 @@ export function parseLayout(text: string, catalog: CatalogItem[]): { room: Room;
     items.push(placed);
     boxes.push(box);
   });
-  return { room, items };
+  return items;
 }
