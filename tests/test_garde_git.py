@@ -15,6 +15,10 @@ def lancer(stdin):
     )
 
 
+def outil(nom, **entree):
+    return lancer(json.dumps({"tool_name": nom, "tool_input": entree}))
+
+
 def commande(cmd):
     return lancer(json.dumps({"tool_input": {"command": cmd}}))
 
@@ -96,10 +100,41 @@ class TestGardeGit(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(commande(cmd).returncode, 0)
 
+    def test_outils_de_lecture_bloques(self):
+        for nom, entree in [
+            ("Read", {"file_path": "/depot/.env"}),
+            ("Read", {"file_path": "/depot/.env.staging"}),
+            ("Read", {"file_path": "server/.env"}),
+            ("Read", {"file_path": ".env.production.local"}),
+            ("Grep", {"pattern": "KEY", "path": "server/.env"}),
+            ("Grep", {"pattern": "KEY", "glob": "**/.env*"}),
+            ("Glob", {"pattern": "**/.env.*"}),
+            ("Glob", {"pattern": ".env", "path": "/depot"}),
+        ]:
+            with self.subTest(nom=nom, entree=entree):
+                resultat = outil(nom, **entree)
+                self.assertEqual(resultat.returncode, 2)
+                self.assertIn("Bloqué par garde-git : ", resultat.stderr)
+
+    def test_outils_de_lecture_autorises(self):
+        for nom, entree in [
+            ("Read", {"file_path": "/depot/.env.example"}),
+            ("Read", {"file_path": "/depot/src/main.ts"}),
+            ("Grep", {"pattern": "\\.env", "path": "src"}),
+            ("Glob", {"pattern": "**/*.ts"}),
+        ]:
+            with self.subTest(nom=nom, entree=entree):
+                self.assertEqual(outil(nom, **entree).returncode, 0)
+
+    def test_hook_branche_sur_les_outils_de_lecture(self):
+        hooks = json.loads((CONFIG / "settings.json").read_text())["hooks"]["PreToolUse"]
+        self.assertTrue(any(h["matcher"] == "Read|Grep|Glob" for h in hooks))
+
     def test_permissions_de_lecture(self):
         regles = json.loads((CONFIG / "settings.json").read_text())["permissions"]["deny"]
-        motifs = [r.removeprefix("Read(./").removesuffix(")") for r in regles]
+        motifs = [r.removeprefix("Read(**/").removesuffix(")") for r in regles]
         for nom, interdit in [
+            (".env.staging", True),
             (".env", True),
             (".env.local", True),
             (".env.development.local", True),
