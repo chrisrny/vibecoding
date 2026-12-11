@@ -1,7 +1,7 @@
 export type Point = [number, number];
 export type Room = { name: string; points: Point[] };
 
-function refuse(message: string): never {
+export function refuse(message: string): never {
   throw new Error(`Plan refusé : ${message}`);
 }
 
