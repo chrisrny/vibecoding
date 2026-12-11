@@ -45,7 +45,7 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 - Pas de reconnaissance automatique d'un plan (image, PDF) ; l'image du plan en calque est une extension.
 - Pas de murs en biais ou courbes, pas de plusieurs pièces ni d'étages, pas de portes ni de fenêtres dans le MVP.
 - Pas de nom, logo, image ni modèle 3D d'une enseigne réelle, pas de prix réels, pas de lien d'achat ni d'aspiration de catalogue. Meubles en volumes simples ; un modèle 3D seulement sous licence libre vérifiée, source citée.
-- Pas de rendu réaliste (textures, ombres travaillées) ni d'export image ou vidéo.
+- Pas d'export image ou vidéo.
 - Pas de version mobile ni tactile : navigateur de bureau seulement.
 - L'IA ne génère pas d'image, n'invente pas de meuble et n'applique rien sans confirmation.
 
@@ -170,3 +170,4 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : Retour arrière supprime aussi le meuble sélectionné. Origine : choix de l'humain, le MacBook n'a pas de touche Suppr.
 - 11/12 : une position valide exige aussi le centre de l'emprise dans la pièce. Origine : choix de l'humain en validant le plan de l'étape 2 ; un meuble posé dans le creux d'un U avait ses 4 coins sur des murs sans qu'aucun mur ne le traverse.
 - 11/12 : `"items": null` refusé comme tout `items` qui n'est pas un tableau ; seul un `items` absent vaut liste vide. Origine : relecture de l'étape 3, règle non tranchée ; décision de l'agent pendant l'absence de l'humain, qui a demandé de trancher seul.
+- 11/12 : non-objectif "rendu réaliste (textures, ombres travaillées)" levé ; textures procédurales, éclairage réaliste et ombres douces autorisés sans nouvelle dépendance ni ressource externe. Origine : choix de l'humain.
