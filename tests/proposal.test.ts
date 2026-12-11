@@ -15,6 +15,11 @@ describe("parseProposal", () => {
     expect(parseProposal(text(items), room, catalog)).toEqual(items);
   });
 
+  test("ignore les champs en trop renvoyés par le modèle", () => {
+    const extra = [{ catalogId: "a", x: 0, z: 0, rotation: 0, priceCents: 1, name: "Faux" }];
+    expect(parseProposal(text(extra), room, catalog)).toEqual([{ catalogId: "a", x: 0, z: 0, rotation: 0 }]);
+  });
+
   test("accepte une liste vide", () => {
     expect(parseProposal(text([]), room, catalog)).toEqual([]);
   });
