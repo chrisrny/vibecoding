@@ -147,7 +147,10 @@ input.addEventListener("change", async () => {
   if (!file) return;
   try {
     const next = parseLayout(await file.text(), catalog);
-    if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) return;
+    if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) {
+      message.textContent = "Ouverture annulée, aménagement conservé.";
+      return;
+    }
     ({ room, items } = next);
     selected = null;
     scene.showRoom(room);
@@ -165,8 +168,8 @@ saveButton.addEventListener("click", () => {
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "amenagement.json" });
   link.click();
   // Révoquée plus tard : Safari peut lire l'URL après le clic.
-  setTimeout(() => URL.revokeObjectURL(link.href));
-  message.textContent = "Aménagement sauvegardé dans amenagement.json.";
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  message.textContent = "Téléchargement de amenagement.json lancé.";
 });
 
 refresh();
