@@ -45,7 +45,7 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 - Pas de reconnaissance automatique d'un plan (image, PDF) ; l'image du plan en calque est une extension.
 - Pas de murs en biais ou courbes, pas de plusieurs pièces ni d'étages, pas de portes ni de fenêtres dans le MVP.
 - Pas de nom, logo, image ni modèle 3D d'une enseigne réelle, pas de prix réels, pas de lien d'achat ni d'aspiration de catalogue. Meubles en volumes simples ; un modèle 3D seulement sous licence libre vérifiée, source citée.
-- Pas de rendu réaliste (textures, ombres travaillées) ni d'export image ou vidéo.
+- Pas d'export image ou vidéo.
 - Pas de version mobile ni tactile : navigateur de bureau seulement.
 - L'IA ne génère pas d'image, n'invente pas de meuble et n'applique rien sans confirmation.
 
@@ -143,7 +143,8 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 
 - Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
 - Étape 2 fusionnée (PR #4 logique, #5 interface) et étape 3 fusionnée (PR #6). Leurs démos du "Fait quand" restent à faire par l'humain.
-- Prochaine : étape 4 (optionnelle), après validation de l'encadrant.
+- Meubles en volumes simples (PR #8), correctifs garde-git (PR #9) et rendu réaliste (PR #10) fusionnés.
+- Prochaine : étape 4 (optionnelle), prête en PR brouillon #7, en attente de validation par l'encadrant.
 - Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `find -exec` et `xargs` vers `grep` ou `cat` ; les interpréteurs (`python3 -c`, `node -e`) ; `git show HEAD:.env` ; un `grep -r` récursif sur un sous-dossier (`grep -r clé server/`) ; un heredoc envoyé à un shell, analysé ligne à ligne ; une variable, `source` ou `"$(...)"` entre guillemets non analysés ; Grep et Glob ne voient que les noms de fichiers donnés, pas ceux que la recherche parcourt. Faux positifs connus : une commande qui nomme `.env` ou un joker sans le lire (message de commit avec `.env` entre backticks, regex `.*` en argument).
 
 ## Décisions prises en route
@@ -174,3 +175,4 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : `grep -r` (et `rg`, `ag`, `git grep` avec `-u`, `--no-ignore`, `--no-index`...) est refusé seulement sans `--exclude=.env*` ou `-g '!.env*'` et quand la cible est la racine du dépôt, un parent, `*` ou absente ; les autres recherches passent. Origine : limite connue de garde-git, refuser toute recherche récursive aurait été trop intrusif.
 - 11/12 : noms du hook et de ses tests en anglais, messages en français. Origine : limite connue de garde-git, règle de style.
 - 11/12 : un hook de liste noire ne peut pas tout fermer ; garde-git vise les erreurs d'inattention, pas un attaquant. La vraie protection reste `.gitignore`, la protection de `main` sur GitHub et la relecture. Origine : relecture du hook, une dizaine de contournements trouvés à chaque tour.
+- 11/12 : non-objectif "rendu réaliste (textures, ombres travaillées)" levé ; textures procédurales, éclairage réaliste et ombres douces autorisés sans nouvelle dépendance ni ressource externe. Origine : choix de l'humain.
