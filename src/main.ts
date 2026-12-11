@@ -34,7 +34,15 @@ window.addEventListener("error", (event) => {
 });
 
 const catalog: CatalogItem[] = [...catalogData];
-let customItems: CatalogItem[] = [];
+const customItems = () => catalog.slice(catalogData.length);
+
+function download(content: string, type: string, name: string) {
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+  link.click();
+  // Révoquée plus tard : Safari peut lire l'URL après le clic.
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  message.textContent = `Téléchargement de ${name} lancé.`;
+}
 
 function refreshCatalog() {
   select.replaceChildren(...catalog.map((item) => new Option(`${item.name} (${formatEuros(item.priceCents)})`, item.id)));
@@ -158,7 +166,6 @@ customForm.addEventListener("submit", (event) => {
       priceCents: parseEuroToCents(String(form.get("price"))),
       color: String(form.get("color")),
     }, catalog);
-    customItems.push(item);
     catalog.push(item);
     refreshCatalog();
     select.value = item.id;
@@ -169,22 +176,15 @@ customForm.addEventListener("submit", (event) => {
   }
 });
 shoppingCsvButton.addEventListener("click", () => {
-  try {
-    const blob = new Blob([`\uFEFF${formatShoppingCsv(items, catalog, room.name)}`], { type: "text/csv;charset=utf-8" });
-    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "liste-de-courses.csv" });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    message.textContent = "Téléchargement de liste-de-courses.csv lancé.";
-  } catch (err) {
-    message.textContent = (err as Error).message;
-  }
+  // Le BOM fait lire l'UTF-8 (accents) à Excel.
+  download(`\uFEFF${formatShoppingCsv(items, catalog, room.name)}`, "text/csv;charset=utf-8", "liste-de-courses.csv");
 });
 shoppingCopyButton.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(formatShoppingText(items, catalog, room.name));
     message.textContent = "Liste de courses copiée dans le presse-papiers.";
   } catch (err) {
-    message.textContent = (err as Error).message;
+    message.textContent = `Copie impossible : ${(err as Error).message}`;
   }
 });
 rotateButton.addEventListener("click", turn);
@@ -299,13 +299,12 @@ input.addEventListener("change", async () => {
   if (!file) return;
   try {
     const next = parseLayout(await file.text(), catalogData);
-    if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) {
+    if ((items.length > 0 || customItems().length > 0) && !confirm("Remplacer l'aménagement actuel ? Les meubles placés et les meubles personnalisés seront remplacés par ceux du fichier.")) {
       message.textContent = "Ouverture annulée, aménagement conservé.";
       return;
     }
     ({ room, items } = next);
-    customItems = next.customItems;
-    catalog.splice(catalogData.length, catalog.length - catalogData.length, ...customItems);
+    catalog.splice(catalogData.length, catalog.length - catalogData.length, ...next.customItems);
     refreshCatalog();
     history = createHistory(cloneItems(items));
     selected = null;
@@ -320,12 +319,7 @@ input.addEventListener("change", async () => {
 });
 
 saveButton.addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(serializeLayout(room, items, customItems), null, 2)], { type: "application/json" });
-  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "amenagement.json" });
-  link.click();
-  // Révoquée plus tard : Safari peut lire l'URL après le clic.
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  message.textContent = "Téléchargement de amenagement.json lancé.";
+  download(JSON.stringify(serializeLayout(room, items, customItems()), null, 2), "application/json", "amenagement.json");
 });
 
 refresh();
