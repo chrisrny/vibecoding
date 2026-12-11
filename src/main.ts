@@ -36,7 +36,10 @@ const boxes = (except: number | null = null): Box[] =>
 
 function refresh() {
   scene.showItems(
-    items.map((placed) => ({ box: footprint(catalogItem(placed), placed), height: catalogItem(placed).height, color: catalogItem(placed).color })),
+    items.map((placed) => {
+      const item = catalogItem(placed);
+      return { catalogId: placed.catalogId, box: footprint(item, placed), height: item.height, color: item.color, rotation: placed.rotation };
+    }),
     selected,
   );
   rotateButton.disabled = removeButton.disabled = selected === null;
