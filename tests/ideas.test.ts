@@ -113,6 +113,25 @@ describe("serveur des idées", () => {
     expect(accepted.status).toBe(200);
   });
 
+  test("OPTIONS : 404 sans CORS, Content-Type absent : 415, casse acceptée", async () => {
+    const port = await start(async () => reply);
+    const options = await fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "OPTIONS" });
+    expect(options.status).toBe(404);
+    expect(options.headers.has("access-control-allow-origin")).toBe(false);
+    const absent = await fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", body: JSON.stringify(body) });
+    expect(absent.status).toBe(415);
+    const accepted = await fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", headers: { "Content-Type": "Application/JSON" }, body: JSON.stringify(body) });
+    expect(accepted.status).toBe(200);
+  });
+
+  test("Host absent en HTTP/1.0 ou IPv6 refusé", async () => {
+    const port = await start(async () => reply);
+    const content = JSON.stringify(body);
+    const request = (host: string) => `POST /api/ideas HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: ${new TextEncoder().encode(content).length}\r\nConnection: close\r\n\r\n${content}`;
+    expect(await raw(port, `POST /api/ideas HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${content.length}\r\n\r\n${content}`)).toContain("403");
+    expect(await raw(port, request("[::1]:5173")).then((response) => response)).toContain("403");
+  });
+
   test("Host inconnu : 403 (DNS rebinding), fournisseur non appelé", async () => {
     let called = false;
     const port = await start(async () => { called = true; return reply; });
@@ -151,9 +170,30 @@ describe("serveur des idées", () => {
       const send = () => fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       expect((await send()).status).toBe(502);
       expect((await send()).status).toBe(502);
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      server.close();
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
     log.mockRestore();
+  });
+
+  test("exception imprévue : 500 générique, seul le nom journalisé, le serveur répond encore", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    log.mockImplementationOnce(() => { throw new TypeError("secret-interne"); });
+    const port = await start(async () => { throw new Error("x"); });
+    const send = () => fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const first = await send();
+    expect(first.status).toBe(500);
+    expect(JSON.stringify(await first.json())).not.toContain("secret-interne");
+    expect((await send()).status).toBe(502);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret-interne");
+    log.mockRestore();
+  });
+
+  test("413 : Connection: close pour ne pas relire un corps énorme", async () => {
+    const port = await start(async () => reply);
+    const res = await fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "x".repeat(100_001) });
+    expect(res.status).toBe(413);
+    expect(res.headers.get("connection")).toBe("close");
   });
 });
 
