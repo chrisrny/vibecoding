@@ -119,6 +119,9 @@ export function createScene(container: HTMLElement) {
     outlinePass.renderCamera = activeCamera();
     // GTAO compile sa caméra (perspective) à la création ; la vue du dessus s'en passe.
     aoPass.enabled = viewMode === "3d";
+    // Vu du dessus, l'ombre des murs couvrirait une partie du plan.
+    for (const { mesh } of walls) mesh.castShadow = viewMode === "3d";
+    groundMesh.receiveShadow = viewMode === "3d";
   }
 
   // ShapeGeometry génère des UV en centimètres : répétition inverse de la taille de dalle.
@@ -323,7 +326,7 @@ export function createScene(container: HTMLElement) {
         scaleBoxUVs(geometry, WALL_TILE);
         const wall = new THREE.Mesh(geometry, wallMaterials);
         wall.position.set(x + width / 2, (WALL_HEIGHT - 1) / 2, z + depth / 2);
-        wall.castShadow = true;
+        wall.castShadow = viewMode === "3d";
         wall.receiveShadow = true;
         roomGroup.add(wall);
 

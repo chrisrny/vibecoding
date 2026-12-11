@@ -200,10 +200,14 @@ function buildBed(group: THREE.Group, w: number, d: number, h: number, color: st
   const throwMat = createMaterial("fabric", ACCENT, -0.1);
   addRounded(group, -hw + 2, hw - 2, mattressTop + 1, mattressTop + 4, hd - 48, hd - 2, throwMat, 1.4, FABRIC_TILE);
 
-  const pillowW = hw - 12;
-  const pillowGeo = cushionGeo(pillowW, 6.5, 32, 2.4, 1.8);
-  place(group, pillowGeo, -hw + 8, -4, mattressTop, mattressTop + 6.5, -hd + headD + 6, -hd + headD + 38, pillow);
-  place(group, pillowGeo, 4, hw - 8, mattressTop, mattressTop + 6.5, -hd + headD + 6, -hd + headD + 38, pillow);
+  const [pz0, pz1] = [-hd + headD + 6, -hd + headD + 38];
+  if (w < 120) {
+    place(group, cushionGeo(w - 24, 6.5, 32, 2.4, 1.8), -hw + 12, hw - 12, mattressTop, mattressTop + 6.5, pz0, pz1, pillow);
+    return;
+  }
+  const pillowGeo = cushionGeo(hw - 12, 6.5, 32, 2.4, 1.8);
+  place(group, pillowGeo, -hw + 8, -4, mattressTop, mattressTop + 6.5, pz0, pz1, pillow);
+  place(group, pillowGeo, 4, hw - 8, mattressTop, mattressTop + 6.5, pz0, pz1, pillow);
 }
 
 function buildWardrobe(group: THREE.Group, w: number, d: number, h: number, color: string) {
@@ -456,18 +460,75 @@ function buildNightstand(group: THREE.Group, w: number, d: number, h: number, co
   addRounded(group, -hw, hw, h - topT, h, -hd, hd - handleD, top, 0.8);
 }
 
+function buildDiningTable(group: THREE.Group, w: number, d: number, h: number, color: string) {
+  const [hw, hd] = [w / 2, d / 2];
+  const top = createMaterial("wood", color, 0.06);
+  const frame = createMaterial("wood", color, -0.22);
+  const topT = 3.5;
+  const legS = 6;
+  const inset = 5;
+  const apronT = 2.5;
+
+  addLegs(group, hw, hd, inset, legS, h - topT, frame);
+  const [ax0, ax1, az0, az1] = [-hw + inset + legS, hw - inset - legS, -hd + inset + legS, hd - inset - legS];
+  const longGeo = boxGeo(ax1 - ax0, 9, apronT, WOOD_TILE);
+  const shortGeo = boxGeo(apronT, 9, az1 - az0, WOOD_TILE);
+  place(group, longGeo, ax0, ax1, h - topT - 9, h - topT, -hd + inset + 1, -hd + inset + 1 + apronT, frame);
+  place(group, longGeo, ax0, ax1, h - topT - 9, h - topT, hd - inset - 1 - apronT, hd - inset - 1, frame);
+  place(group, shortGeo, -hw + inset + 1, -hw + inset + 1 + apronT, h - topT - 9, h - topT, az0, az1, frame);
+  place(group, shortGeo, hw - inset - 1 - apronT, hw - inset - 1, h - topT - 9, h - topT, az0, az1, frame);
+  addRounded(group, -hw, hw, h - topT, h, -hd, hd, top, 1.4);
+}
+
+// Deux caissons à porte encadrant une niche ouverte.
+function buildTvUnit(group: THREE.Group, w: number, d: number, h: number, color: string) {
+  const [hw, hd] = [w / 2, d / 2];
+  const body = createMaterial("wood", color, -0.12);
+  const door = createMaterial("wood", color, 0.08);
+  const dark = createMaterial("wood", color, -0.42);
+  const top = createMaterial("wood", color, 0.12);
+  const handle = createMaterial("metal", color, -0.5);
+  const legH = 10;
+  const topT = 3;
+  const doorD = 2;
+  const handleD = 2;
+  const frontZ = hd - handleD - doorD;
+  const cab = w / 3;
+  const gap = 1;
+  const shelfT = 2.5;
+
+  addLegs(group, hw, hd, 3, 4, legH, dark, handleD + doorD + 3);
+  addBox(group, -hw, -hw + cab, legH, h - topT, -hd, frontZ, body);
+  addBox(group, hw - cab, hw, legH, h - topT, -hd, frontZ, body);
+  addBox(group, -hw + cab, hw - cab, legH, legH + shelfT, -hd, frontZ + doorD, body);
+  addBox(group, -hw + cab, hw - cab, legH + shelfT, h - topT, -hd, -hd + 1.5, dark);
+  addBookStack(group, -cab * 0.2, legH + shelfT, 3, 0, seeded(w + h * 5), bookMaterials());
+
+  const doorGeo = roundedGeo(cab - 2 * gap, h - topT - legH - 2 * gap, doorD, 0.6);
+  const handleGeo = roundedGeo(2, 12, handleD, 0.45);
+  const ym = (legH + h - topT) / 2;
+  place(group, doorGeo, -hw + gap, -hw + cab - gap, legH + gap, h - topT - gap, frontZ, hd - handleD, door);
+  place(group, doorGeo, hw - cab + gap, hw - gap, legH + gap, h - topT - gap, frontZ, hd - handleD, door);
+  place(group, handleGeo, -hw + cab - 7, -hw + cab - 5, ym - 6, ym + 6, hd - handleD, hd, handle);
+  place(group, handleGeo, hw - cab + 5, hw - cab + 7, ym - 6, ym + 6, hd - handleD, hd, handle);
+  addRounded(group, -hw, hw, h - topT, h, -hd, hd - handleD, top, 1.0);
+}
+
 export function buildFurniture(spec: FurnitureSpec, rotation: Placed["rotation"] = 0): THREE.Group {
   const group = new THREE.Group();
   const { id, width: w, depth: d, height: h, color } = spec;
 
-  if (id === "lit-double") buildBed(group, w, d, h, color);
+  if (id === "lit-double" || id === "lit-simple") buildBed(group, w, d, h, color);
   else if (id === "armoire") buildWardrobe(group, w, d, h, color);
   else if (id === "canape") buildSeat(group, w, d, h, color, 3);
+  else if (id === "canape-deux") buildSeat(group, w, d, h, color, 2);
+  else if (id === "table-manger") buildDiningTable(group, w, d, h, color);
+  else if (id === "meuble-tv") buildTvUnit(group, w, d, h, color);
   else if (id === "fauteuil") buildSeat(group, w, d, h, color, 1);
   else if (id === "bureau") buildDesk(group, w, d, h, color);
   else if (id === "chaise") buildChair(group, w, d, h, color);
   else if (id === "table-basse") buildCoffeeTable(group, w, d, h, color);
-  else if (id === "etagere") buildShelf(group, w, d, h, color);
+  else if (id === "etagere" || id === "bibliotheque") buildShelf(group, w, d, h, color);
   else if (id === "commode") buildDresser(group, w, d, h, color);
   else if (id === "chevet") buildNightstand(group, w, d, h, color);
   else addRounded(group, -w / 2, w / 2, 0, h, -d / 2, d / 2, createMaterial("wood", color, 0), 1.5);
