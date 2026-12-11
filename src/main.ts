@@ -1,3 +1,5 @@
+import { totalCents } from "./core/budget";
+import { parseLayout, serializeLayout } from "./core/layout";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
 import { parsePlan, type Box, type Room } from "./core/plan";
 import catalogData from "./catalog.json";
@@ -11,6 +13,8 @@ const select = document.querySelector<HTMLSelectElement>("#catalog")!;
 const addButton = document.querySelector<HTMLButtonElement>("#add")!;
 const rotateButton = document.querySelector<HTMLButtonElement>("#rotate")!;
 const removeButton = document.querySelector<HTMLButtonElement>("#remove")!;
+const saveButton = document.querySelector<HTMLButtonElement>("#save")!;
+const budget = document.querySelector<HTMLElement>("#budget")!;
 
 window.addEventListener("error", (event) => {
   message.textContent = `Erreur : ${event.message}`;
@@ -36,6 +40,7 @@ function refresh() {
     selected,
   );
   rotateButton.disabled = removeButton.disabled = selected === null;
+  budget.textContent = `Budget : ${euros.format(totalCents(items, catalog) / 100)}`;
 }
 
 function add() {
@@ -141,17 +146,27 @@ input.addEventListener("change", async () => {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    const next = parsePlan(await file.text());
-    if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront retirés.")) return;
-    room = next;
-    items = [];
+    const next = parseLayout(await file.text(), catalog);
+    if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) return;
+    ({ room, items } = next);
     selected = null;
     scene.showRoom(room);
     refresh();
-    message.textContent = `Plan chargé : ${room.name}`;
+    message.textContent = `Plan chargé : ${room.name} (${items.length} meuble${items.length > 1 ? "s" : ""})`;
   } catch (err) {
     message.textContent = (err as Error).message;
   } finally {
     input.value = "";
   }
 });
+
+saveButton.addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(serializeLayout(room, items), null, 2)], { type: "application/json" });
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "amenagement.json" });
+  link.click();
+  // Révoquée plus tard : Safari peut lire l'URL après le clic.
+  setTimeout(() => URL.revokeObjectURL(link.href));
+  message.textContent = "Aménagement sauvegardé dans amenagement.json.";
+});
+
+refresh();
