@@ -34,6 +34,7 @@ let room: Room = parsePlan(JSON.stringify(example));
 let items: Placed[] = [];
 let selected: number | null = null;
 let preview: Placed[] | null = null;
+let pending = false;
 scene.showRoom(room);
 
 const catalogItem = (placed: Placed) => catalog.find((c) => c.id === placed.catalogId)!;
@@ -49,7 +50,7 @@ function refresh() {
   );
   rotateButton.disabled = removeButton.disabled = selected === null || preview !== null;
   applyButton.hidden = cancelButton.hidden = preview === null;
-  ideasButton.disabled = preview !== null;
+  ideasButton.disabled = preview !== null || pending;
   budget.textContent = `Budget : ${euros.format(totalCents(shown, catalog) / 100)}${preview ? " (aperçu)" : ""}`;
 }
 
@@ -163,6 +164,10 @@ input.addEventListener("change", async () => {
   if (!file) return;
   try {
     if (previewing()) return;
+    if (pending) {
+      message.textContent = "Idées en cours : attendre la réponse avant d'ouvrir un fichier.";
+      return;
+    }
     const next = parseLayout(await file.text(), catalog);
     if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) {
       message.textContent = "Ouverture annulée, aménagement conservé.";
@@ -192,7 +197,8 @@ saveButton.addEventListener("click", () => {
 
 // Sans serveur local ou sans clé, tout le reste de l'app marche : seul ce bouton répond "IA non configurée".
 ideasButton.addEventListener("click", async () => {
-  ideasButton.disabled = true;
+  pending = true;
+  refresh();
   message.textContent = "Idées en cours...";
   try {
     let res: Response;
@@ -216,6 +222,7 @@ ideasButton.addEventListener("click", async () => {
   } catch (err) {
     message.textContent = (err as Error).message;
   } finally {
+    pending = false;
     refresh();
   }
 });
