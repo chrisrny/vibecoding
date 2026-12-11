@@ -83,6 +83,39 @@ class TestGitGuard(unittest.TestCase):
             "rg -uu KEY .",
             "ag -U KEY",
             "git grep --no-index KEY",
+            "cat .e*",
+            "cat .*",
+            "grep KEY .*",
+            "head -n5 .e?v",
+            "cat .en?",
+            "cat .[e]nv",
+            "cat `echo .env`",
+            "cat .env`true`",
+            "echo x | env -i bash",
+            "echo x | env FOO=1 bash",
+            "echo ls | sudo -E bash",
+            "sudo -u root bash <<< ls",
+            "echo x | nice bash",
+            "nohup bash <<< ls",
+            "timeout 5 bash <<< ls",
+            "echo ls | xargs -I{} sh -c '{}'",
+            "echo x | xargs bash -c",
+            "echo x | busybox sh",
+            "echo x | tcsh",
+            "echo x | csh",
+            "builtin eval ls",
+            "bash <(echo 'cat .env')",
+            "$(echo 'cat .env')",
+            "`echo ls`",
+            "grep -d recurse KEY .",
+            "grep --directories=recurse KEY .",
+            "git --git-dir .git push origin main",
+            "git --work-tree . push origin main",
+            "git -C . push origin main",
+            "git -c alias.p=push p origin main",
+            "gh -R o/r pr merge 3",
+            "gh pr -R o/r merge 3",
+            "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
             "/opt/homebrew/bin/rg KEY; cat " + ENVFILE,
             "/opt/homebrew/bin/rg x; echo ls | bash",
             "/opt/homebrew/bin/ag x; eval ls",
@@ -149,6 +182,18 @@ class TestGitGuard(unittest.TestCase):
             "git diff main...HEAD | less",
             "ls *.ts",
             "/usr/bin/grep KEY fichier.txt",
+            "ls *.ts",
+            "ls src/*",
+            "cat .env.example",
+            "cat .env.exam*",
+            "echo $(date)",
+            "git -C . status",
+            "git -c core.pager=cat log",
+            "gh pr create --title merge",
+            "gh pr view 3",
+            "echo ok | env -i cat",
+            "diff <(ls a) <(ls b)",
+            "timeout 5 npm test",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(run_command(cmd).returncode, 0)
@@ -198,6 +243,27 @@ class TestGitGuard(unittest.TestCase):
         ]:
             with self.subTest(name=name):
                 self.assertEqual(any(fnmatch(name, m) for m in patterns), forbidden)
+
+    def test_robust_to_odd_input(self):
+        for stdin in [
+            "{}",
+            "[]",
+            '{"tool_name": "Write", "tool_input": {"file_path": "a"}}',
+            '{"tool_name": "Bash", "tool_input": {}}',
+            '{"tool_name": "Bash", "tool_input": {"command": 3}}',
+            '{"tool_name": "Bash", "tool_input": "x"}',
+        ]:
+            with self.subTest(stdin=stdin):
+                self.assertEqual(run_hook(stdin).returncode, 0)
+
+    def test_push_to_main_refused_with_code_2(self):
+        result = run_hook('{"tool_input": {"command": "git push origin main"}}')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("push direct vers main interdit", result.stderr)
+
+    def test_analysis_failure_refuses(self):
+        result = run_command("grep -r KEY \x00")
+        self.assertEqual(result.returncode, 2)
 
     def test_invalid_json(self):
         self.assertEqual(run_hook("pas du json").returncode, 0)
