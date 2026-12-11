@@ -16,13 +16,13 @@ App web locale pour aménager une pièce de ma maison en 3D : je décris les mur
 - Murs : épaisseur 10 cm vers l'extérieur (côté donné par l'aire signée du polygone), hauteur 250 cm. Chaque mur est une boîte prolongée de 10 cm à ses deux bouts pour fermer les coins. Constantes dans le code, pas de réglage.
 - Meuble du catalogue : `id`, `name`, `width` (selon `x` à rotation 0), `depth` (selon `z`), `height`, `priceCents`, `color` (`#RRGGBB`). Dimensions entières strictement positives, `height` au plus 250.
 - Meuble placé : `catalogId`, `x`, `z` (coin min `x`, min `z` de l'emprise au sol), `rotation` parmi 0, 90, 180, 270, sens horaire vu du dessus. À 90 et 270, largeur et profondeur s'échangent. Le même meuble du catalogue peut être placé plusieurs fois.
-- Aimantation pendant le glisser : un bord du meuble à moins de 5 cm d'un mur ou d'un bord d'un autre meuble s'y colle (contact exact) ; sinon le coin est arrondi au multiple de 5 cm le plus proche.
+- Aimantation pendant le glisser, axe `x` et axe `z` traités séparément : si un bord du meuble est à strictement moins de 5 cm d'un mur ou d'un bord d'un autre meuble, il s'y colle (contact exact), le plus proche gagnant et le mur en cas d'égalité ; sinon le coin est arrondi au multiple de 5 cm le plus proche, compté depuis 0 (`Math.round(v / 5) * 5`, donc 12,5 donne 15).
 - Rotation : de 90 degrés autour du centre de l'emprise. Le nouveau coin est décalé du demi-écart entre largeur et profondeur, tronqué vers zéro (`Math.trunc`), sans réaimantation : les valeurs restent entières et 4 rotations ramènent exactement au départ.
 - Une position est valide si les 4 coins de l'emprise sont dans la pièce ou sur un mur, si aucun mur ne traverse l'intérieur de l'emprise, et si elle ne chevauche aucun autre meuble. Le contact (bord contre mur, bord contre bord) est permis ; un chevauchement d'1 cm est refusé.
-- Ajout d'un meuble : à rotation 0, au premier emplacement valide en parcourant la grille de 5 cm sur la boîte englobante de la pièce (`z` croissant puis `x` croissant). Aucun emplacement : message, rien n'est ajouté.
+- Ajout d'un meuble : à rotation 0, au premier emplacement valide en parcourant les multiples de 5 cm (comptés depuis 0) dans la boîte englobante de la pièce (`z` croissant puis `x` croissant). Aucun emplacement : message, rien n'est ajouté.
 - Déplacement ou rotation refusé : le meuble reste à sa dernière position valide.
 - Budget : somme des `priceCents` des meubles placés, en centimes entiers ; les prix viennent toujours du catalogue, jamais du fichier. Affichage en euros seulement à l'écran (`249,00 €`).
-- Un seul format de fichier, pour le plan comme pour la sauvegarde : `{"version": 1, "room": {"name": "...", "points": [[x, z], ...]}, "items": [{"catalogId": "...", "x": 0, "z": 0, "rotation": 0}]}`, `items` facultatif (vide par défaut). Le chargement est tout ou rien : JSON invalide, version inconnue, `catalogId` inconnu, meuble hors de la pièce ou en chevauchement, et rien n'est remplacé. "À l'identique" = JSON égal en profondeur, meubles dans l'ordre d'ajout.
+- Un seul format de fichier, pour le plan comme pour la sauvegarde : `{"version": 1, "room": {"name": "...", "points": [[x, z], ...]}, "items": [{"catalogId": "...", "x": 0, "z": 0, "rotation": 0}]}`, `items` facultatif (vide par défaut, ignoré à l'étape 1, validé à partir de l'étape 2). Le chargement est tout ou rien : JSON invalide, version inconnue, `catalogId` inconnu, meuble hors de la pièce ou en chevauchement, et rien n'est remplacé. Les champs inconnus sont ignorés. "À l'identique" = la sauvegarde d'un fichier rechargé est égale, en profondeur, à la sauvegarde d'origine (forme normalisée : `items` toujours présent, meubles dans l'ordre d'ajout, aucun champ en plus).
 - Interface : un bouton "Ouvrir" (`<input type="file" accept=".json">`), un bouton "Sauvegarder" (téléchargement de `amenagement.json`), un `confirm()` avant qu'"Ouvrir" remplace un aménagement qui contient des meubles. Clic sur un meuble : sélection (raycaster) ; glisser : déplacement sur le plan `y = 0`, contrôles de caméra coupés pendant le geste ; clic dans le vide : désélection ; `R` ou bouton "Tourner", `Suppr` ou bouton "Supprimer".
 - Messages : une seule zone `#message` (`role="alert"`, remplie par `textContent`), remplacée à chaque message, avec la cause précise ("Plan refusé : mur en biais entre (0, 0) et (10, 5)").
 
@@ -37,7 +37,7 @@ App web locale pour aménager une pièce de ma maison en 3D : je décris les mur
 
 Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'on le demande.
 
-- Pas de comptes utilisateurs, pas de connexion, pas de serveur distant, pas de déploiement en ligne.
+- Pas de comptes utilisateurs, pas de connexion, pas de serveur distant à nous, pas de déploiement en ligne. Seul appel réseau permis : l'appel IA optionnel de l'étape 4.
 - Aucun service payant requis : tout le MVP (étapes 1 à 3) marche sans clé d'API ni réseau. L'IA (étape 4) reste optionnelle et coupable.
 - Pas de télémétrie, pas de base de données : des fichiers JSON locaux.
 - Pas de framework d'interface (React, Vue...) : une page, TypeScript, DOM et three.js.
@@ -142,7 +142,7 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 ## Où on en est
 
 - Étape en cours : 0 (garde-fous écrits, pas encore fusionnés). Cadrage de l'app écrit et relu sur `docs/cadrage`.
-- Reste : commiter le cadrage, ouvrir la PR, faire valider l'étape IA par l'encadrant. Ensuite, branche `fix/garde-git` : le hook laisse passer `sed` ou `awk` sur `.env`, `git push origin --delete`, `git push origin +branche` et `--mirror`.
+- Reste : fusionner la PR du cadrage, faire valider l'étape IA par l'encadrant. Ensuite, branche `fix/garde-git` : le hook laisse passer `sed` ou `awk` sur `.env`, `bash -c "..."`, `git push origin --delete`, `git push origin +branche` et `--mirror` ; `settings.json` interdit aussi de lire `.env.example`.
 
 ## Décisions prises en route
 
@@ -158,5 +158,6 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : un seul format de fichier pour le plan et la sauvegarde. Origine : relecture, l'étape 1 ouvrait un plan sans format défini.
 - 11/12 : une PR par étape et beaucoup de petits commits, au lieu de PR de moins de 200 lignes. Origine : consigne de l'humain, et la limite sautait dès l'étape 1.
 - 11/12 : pas de CI. Origine : bonus facultatif du sujet, écarté par l'humain.
+- 11/12 : ce fichier et `.claude/` sont versionnés malgré ma règle personnelle de ne pas laisser de trace d'outil dans un dépôt. Origine : le sujet du workshop l'impose ; exception du hook de commit limitée à ce dépôt.
 - 11/12 : IA par l'API d'Anthropic avec clé payante personnelle, à faire valider par l'encadrant. Origine : choix de l'humain.
 - 11/12 : l'agent commite, relit et fusionne lui-même ses PR, au lieu de l'humain. Origine : consigne de l'humain pendant le cadrage, à titre exceptionnel. Le "Fait quand" reste vérifié par l'humain.
