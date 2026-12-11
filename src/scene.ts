@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { OutlinePass } from "three/addons/postprocessing/OutlinePass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import type { PassageAlert, WallDistance } from "./core/measure";
 import type { Placed } from "./core/placement";
 import { WALL_HEIGHT, wallBoxes, type Box, type Room } from "./core/plan";
@@ -12,6 +17,10 @@ export type ViewMode = "3d" | "2d";
 
 const WALL_TILE = 160;
 const PARQUET_TILE = 120;
+const BASEBOARD_HEIGHT = 8;
+const BASEBOARD_THICKNESS = 1.5;
+const BACKGROUND = "#e8e5de";
+const CUT_WALL_HEIGHT = 20;
 
 function scaleBoxUVs(geometry: THREE.BoxGeometry, tileCm: number) {
   const pos = geometry.attributes.position;
@@ -36,11 +45,11 @@ export function createScene(container: HTMLElement) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   container.append(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#e8e5de");
+  scene.background = new THREE.Color(BACKGROUND);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new RoomEnvironment();
@@ -51,7 +60,7 @@ export function createScene(container: HTMLElement) {
 
   const sun = new THREE.DirectionalLight("#fff5e6", 1.65);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
   sun.shadow.radius = 2.5;
@@ -73,6 +82,27 @@ export function createScene(container: HTMLElement) {
   controls2d.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
   controls2d.enabled = false;
 
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  const renderPass = new RenderPass(scene, camera);
+  // Rayon et épaisseur en cm : les valeurs par défaut de GTAO supposent une scène en mètres.
+  const aoPass = new GTAOPass(scene, camera, 1, 1);
+  aoPass.updateGtaoMaterial({ radius: 35, thickness: 12, distanceFallOff: 1, scale: 1.1 });
+  const outlinePass = new OutlinePass(new THREE.Vector2(1, 1), scene, camera);
+  outlinePass.visibleEdgeColor.set("#3b82f6");
+  outlinePass.hiddenEdgeColor.set("#1d4ed8");
+  outlinePass.edgeStrength = 5;
+  outlinePass.edgeThickness = 1.5;
+  outlinePass.edgeGlow = 0.6;
+  composer.addPass(renderPass);
+  composer.addPass(aoPass);
+  // Cotes dans une scène à part, dessinée après l'occlusion : sinon GTAO assombrit les étiquettes.
+  const overlay = new THREE.Scene();
+  const overlayPass = new RenderPass(overlay, camera);
+  overlayPass.clear = false;
+  composer.addPass(outlinePass);
+  composer.addPass(overlayPass);
+  composer.addPass(new OutputPass());
+
   let viewMode: ViewMode = "3d";
   let controlsEnabled = true;
   let orthoHalfHeight = 300;
@@ -83,10 +113,29 @@ export function createScene(container: HTMLElement) {
     controls2d.enabled = controlsEnabled && viewMode === "2d";
   }
 
+  function syncPasses() {
+    renderPass.camera = activeCamera();
+    overlayPass.camera = activeCamera();
+    outlinePass.renderCamera = activeCamera();
+    // GTAO compile sa caméra (perspective) à la création ; la vue du dessus s'en passe.
+    aoPass.enabled = viewMode === "3d";
+  }
+
   // ShapeGeometry génère des UV en centimètres : répétition inverse de la taille de dalle.
   const floorMaterial = createMaterial("parquet", "#a68056", 0, 1 / PARQUET_TILE, 1 / PARQUET_TILE);
   const wallMaterial = createMaterial("plaster", "#d7d3ca", 0, 1, 1);
+  const wallCapMaterial = new THREE.MeshStandardMaterial({ color: "#4a4743", roughness: 0.9 });
+  const wallMaterials = [wallMaterial, wallMaterial, wallCapMaterial, wallMaterial, wallMaterial, wallMaterial];
+  const baseboardMaterial = new THREE.MeshPhysicalMaterial({ color: "#f3f1ec", roughness: 0.45, clearcoat: 0.4, clearcoatRoughness: 0.3 });
+  const groundMaterial = new THREE.MeshStandardMaterial({ color: "#d3cdc1", roughness: 1 });
   let roomGroup = new THREE.Group();
+  let walls: { mesh: THREE.Mesh; point: THREE.Vector3; outward: THREE.Vector3 }[] = [];
+  const toCamera = new THREE.Vector3();
+  const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), groundMaterial);
+  groundMesh.position.y = -1;
+  groundMesh.receiveShadow = true;
+  groundMesh.raycast = () => {};
+  scene.add(groundMesh);
   let itemGroups: THREE.Group[] = [];
   let measuresGroup = new THREE.Group();
   const raycaster = new THREE.Raycaster();
@@ -111,13 +160,29 @@ export function createScene(container: HTMLElement) {
     const { clientWidth, clientHeight } = container;
     if (clientWidth === 0 || clientHeight === 0) return;
     renderer.setSize(clientWidth, clientHeight);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(clientWidth, clientHeight);
     camera.aspect = clientWidth / clientHeight;
     camera.updateProjectionMatrix();
     updateOrthoFrustum();
   }
   resize();
   new ResizeObserver(resize).observe(container);
-  renderer.setAnimationLoop(() => renderer.render(scene, activeCamera()));
+  // Vue maquette : un mur dont la caméra voit la face extérieure s'abaisse pour laisser voir la pièce.
+  function cutWalls() {
+    const cut = (CUT_WALL_HEIGHT + 1) / (WALL_HEIGHT + 1);
+    for (const { mesh, point, outward } of walls) {
+      const facing = viewMode === "3d" && toCamera.subVectors(camera.position, point).dot(outward) > 0;
+      const target = facing ? cut : 1;
+      if (Math.abs(mesh.scale.y - target) < 1e-3) continue;
+      mesh.scale.y += (target - mesh.scale.y) * 0.2;
+      mesh.position.y = ((WALL_HEIGHT + 1) * mesh.scale.y) / 2 - 1;
+    }
+  }
+  renderer.setAnimationLoop(() => {
+    cutWalls();
+    composer.render();
+  });
 
   function fitShadow(object: THREE.Object3D) {
     const box = new THREE.Box3().setFromObject(object);
@@ -176,12 +241,13 @@ export function createScene(container: HTMLElement) {
       viewMode = mode;
       if (mode === "2d" && roomGroup.children.length > 0) frame2d(roomGroup);
       syncControls();
+      syncPasses();
     },
     showMeasures(distances: WallDistance[], passages: PassageAlert[]) {
-      scene.remove(measuresGroup);
+      overlay.remove(measuresGroup);
       disposeMeasuresGroup(measuresGroup);
       measuresGroup = buildMeasuresGroup(distances, passages);
-      scene.add(measuresGroup);
+      overlay.add(measuresGroup);
     },
     showItems(list: { catalogId: string; box: Box; height: number; color: string; rotation: Placed["rotation"] }[], selected: number | null) {
       for (const group of itemGroups) {
@@ -208,12 +274,13 @@ export function createScene(container: HTMLElement) {
           child.userData.itemIndex = i;
           if (i === selected && child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
             child.material.emissive.set("#3a6ea5");
-            child.material.emissiveIntensity = 0.65;
+            child.material.emissiveIntensity = 0.25;
           }
         });
         scene.add(group);
         return group;
       });
+      outlinePass.selectedObjects = selected === null ? [] : [itemGroups[selected]];
     },
     pickItem(event: PointerEvent): number | null {
       aim(event);
@@ -241,14 +308,38 @@ export function createScene(container: HTMLElement) {
       floorMesh.receiveShadow = true;
       roomGroup.add(floorMesh);
 
-      for (const { x, z, width, depth } of wallBoxes(room.points)) {
-        const geometry = new THREE.BoxGeometry(width, WALL_HEIGHT, depth);
+      walls = [];
+      wallBoxes(room.points).forEach(({ x, z, width, depth }, i) => {
+        // 1 cm sous le sol pour rejoindre le terrain extérieur sans fente.
+        const geometry = new THREE.BoxGeometry(width, WALL_HEIGHT + 1, depth);
         scaleBoxUVs(geometry, WALL_TILE);
-        const wall = new THREE.Mesh(geometry, wallMaterial);
-        wall.position.set(x + width / 2, WALL_HEIGHT / 2, z + depth / 2);
+        const wall = new THREE.Mesh(geometry, wallMaterials);
+        wall.position.set(x + width / 2, (WALL_HEIGHT - 1) / 2, z + depth / 2);
+        wall.castShadow = true;
         wall.receiveShadow = true;
         roomGroup.add(wall);
-      }
+
+        const [a, b] = [room.points[i], room.points[(i + 1) % room.points.length]];
+        const horizontal = a[1] === b[1];
+        const outward = horizontal ? new THREE.Vector3(0, 0, z === a[1] ? 1 : -1) : new THREE.Vector3(x === a[0] ? 1 : -1, 0, 0);
+        walls.push({ mesh: wall, point: new THREE.Vector3(a[0], 0, a[1]), outward });
+
+        // Plinthe côté pièce, à l'opposé de la boîte du mur, prolongée aux deux bouts pour fermer les coins.
+        const t = BASEBOARD_THICKNESS;
+        const board = horizontal
+          ? { x: Math.min(a[0], b[0]) - t, z: z === a[1] ? a[1] - t : a[1], width: Math.abs(b[0] - a[0]) + 2 * t, depth: t }
+          : { x: x === a[0] ? a[0] - t : a[0], z: Math.min(a[1], b[1]) - t, width: t, depth: Math.abs(b[1] - a[1]) + 2 * t };
+        const baseboard = new THREE.Mesh(new THREE.BoxGeometry(board.width, BASEBOARD_HEIGHT, board.depth), baseboardMaterial);
+        baseboard.position.set(board.x + board.width / 2, BASEBOARD_HEIGHT / 2, board.z + board.depth / 2);
+        baseboard.receiveShadow = true;
+        roomGroup.add(baseboard);
+      });
+
+      const bounds = new THREE.Box3().setFromObject(roomGroup);
+      const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+      groundMesh.scale.set(span * 16, 1, span * 16);
+      groundMesh.position.set((bounds.min.x + bounds.max.x) / 2, -1, (bounds.min.z + bounds.max.z) / 2);
+      scene.fog = new THREE.Fog(BACKGROUND, span * 3, span * 8);
 
       scene.add(roomGroup);
       fitShadow(roomGroup);
