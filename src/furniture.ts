@@ -211,21 +211,29 @@ function buildWardrobe(group: THREE.Group, w: number, d: number, h: number, colo
   const body = createMaterial("wood", color, -0.16);
   const door = createMaterial("wood", color, 0.06);
   const plinth = createMaterial("wood", color, -0.38);
+  const panel = createMaterial("wood", color, 0.12);
   const handle = createMaterial("metal", color, -0.5);
   const plinthH = 8;
+  const crownH = 5;
   const doorD = 2.5;
+  const panelD = 0.8;
   const handleD = 2.5;
   const frontZ = hd - handleD - doorD;
   const gap = 1.6;
+  const top = h - crownH;
 
   addBox(group, -hw, hw, 0, plinthH, -hd, frontZ - 2, plinth);
-  addBox(group, -hw, hw, plinthH, h, -hd, frontZ, body);
+  addBox(group, -hw, hw, plinthH, top, -hd, frontZ, body);
+  addRounded(group, -hw, hw, top, h, -hd, hd - handleD + panelD, plinth, 1.2);
 
   const doorW = hw - gap * 1.5;
-  const doorH = h - plinthH - 2 * gap;
+  const doorH = top - plinthH - 2 * gap;
   const doorGeo = roundedGeo(doorW, doorH, doorD, 0.7);
-  place(group, doorGeo, -hw + gap, -gap / 2, plinthH + gap, h - gap, frontZ, hd - handleD, door);
-  place(group, doorGeo, gap / 2, hw - gap, plinthH + gap, h - gap, frontZ, hd - handleD, door);
+  const panelGeo = roundedGeo(doorW - 16, doorH - 20, panelD, 0.4);
+  for (const [x0, x1] of [[-hw + gap, -gap / 2], [gap / 2, hw - gap]]) {
+    place(group, doorGeo, x0, x1, plinthH + gap, top - gap, frontZ, hd - handleD, door);
+    place(group, panelGeo, x0 + 8, x1 - 8, plinthH + gap + 10, top - gap - 10, hd - handleD, hd - handleD + panelD, panel);
+  }
 
   const handleH = h * 0.11;
   const handleGeo = roundedGeo(2.2, handleH, handleD, 0.5);
@@ -292,6 +300,10 @@ function buildDesk(group: THREE.Group, w: number, d: number, h: number, color: s
 
   addLegs(group, hw, hd, inset, legS, h - topT, frame);
   addBox(group, -hw + inset + legS, hw - inset - legS, h - topT - 20, h - topT, -hd + inset + 1, -hd + inset + 3.5, frame);
+  const railGeo = boxGeo(legS - 2, 8, d - 2 * (inset + legS), WOOD_TILE);
+  place(group, railGeo, -hw + inset + 1, -hw + inset + legS - 1, h - topT - 8, h - topT, -hd + inset + legS, hd - inset - legS, frame);
+  place(group, railGeo, hw - inset - legS + 1, hw - inset - 1, h - topT - 8, h - topT, -hd + inset + legS, hd - inset - legS, frame);
+  addBox(group, -hw + inset + legS, hw - inset - legS, 12, 15, -hd + inset + 1, -hd + inset + 4, frame);
   addBox(group, hw - 42, hw - inset - legS, h - topT - 16, h - topT, -hd + inset + 3.5, hd - inset - 2, groove);
   addRounded(group, hw - 40.5, hw - inset - legS - 1.5, h - topT - 14.5, h - topT - 1.5, hd - inset - 2, hd - inset, drawer, 0.6);
   addRounded(group, hw - 28.5, hw - 20.5, h - topT - 9, h - topT - 7, hd - inset, hd, handle, 0.4);
@@ -316,6 +328,14 @@ function buildChair(group: THREE.Group, w: number, d: number, h: number, color: 
 
   addRounded(group, -hw, hw, seatH - seatT, seatH, -hd + legS, hd, seat, 1.2);
   addBox(group, -hw + legS, hw - legS, seatH - seatT, seatH, -hd, -hd + legS, seat);
+
+  const stretcherGeo = boxGeo(2, 2.5, d - 2 * legS, WOOD_TILE);
+  place(group, stretcherGeo, -hw + 1, -hw + 3, 14, 16.5, -hd + legS, hd - legS, frame);
+  place(group, stretcherGeo, hw - 3, hw - 1, 14, 16.5, -hd + legS, hd - legS, frame);
+  addBox(group, -hw + legS, hw - legS, 22, 24.5, hd - legS + 1, hd - 1, frame);
+
+  const pad = createMaterial("fabric", ACCENT, 0.15);
+  place(group, cushionGeo(w - 2 * legS - 2, 4, d - legS - 6, 1.6, 0.8), -hw + legS + 1, hw - legS - 1, seatH, seatH + 4, -hd + legS + 3, hd - 3, pad);
 
   const slatGeo = roundedGeo(w - 2 * legS, 11, legS - 1, 0.6);
   place(group, slatGeo, -hw + legS, hw - legS, h - 13, h - 2, -hd + 0.5, -hd + legS - 0.5, slat);
@@ -386,8 +406,11 @@ function buildDresser(group: THREE.Group, w: number, d: number, h: number, color
   const count = 3;
   const drawerH = (h - topT - legH - (count + 1) * gap) / count;
 
+  const reveal = 1.2;
+
   addLegs(group, hw, hd, 2, 5, legH, leg, handleD + drawerD + 2);
-  addBox(group, -hw, hw, legH, h - topT, -hd, frontZ, body);
+  addBox(group, -hw, hw, legH, h - topT - reveal, -hd, frontZ, body);
+  addBox(group, -hw + 1.5, hw - 1.5, h - topT - reveal, h - topT, -hd + 1.5, frontZ - 1.5, leg);
 
   const drawerGeo = roundedGeo(w - 2 * gap, drawerH, drawerD, 0.7);
   const handleGeo = roundedGeo(8, 2.2, handleD, 0.45);
