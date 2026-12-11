@@ -40,7 +40,7 @@ describe("parseLayout", () => {
   test("sauvegarder puis recharger redonne le même état", () => {
     const saved = serializeLayout(room, items);
     const loaded = parseLayout(JSON.stringify(saved), catalog);
-    expect(loaded).toEqual({ room, items });
+    expect(loaded).toEqual({ room, items, customItems: [] });
     expect(serializeLayout(loaded.room, loaded.items)).toEqual(saved);
   });
 
@@ -50,7 +50,7 @@ describe("parseLayout", () => {
 
   test("résout et conserve un meuble personnalisé pour les meubles placés", () => {
     const customItems = [entry("perso-etagere", 80, 30, 4999)];
-    const placed = [{ catalogId: "perso-etagere", x: 100, z: 0, rotation: 0 }];
+    const placed: Placed[] = [{ catalogId: "perso-etagere", x: 100, z: 0, rotation: 0 }];
     const saved = serializeLayout(room, placed, customItems);
     const loaded = parseLayout(JSON.stringify(saved), catalog);
     expect(loaded).toEqual({ room, items: placed, customItems });
@@ -67,13 +67,14 @@ describe("parseLayout", () => {
   });
 
   test("id personnalisé sans préfixe perso- ou en double : refusé", () => {
-    expect(() => parseLayout(file({ customItems: [entry("etagere", 80, 30)] }), catalog)).toThrow("Plan refusé : id personnalisé invalide (etagere)");
+    expect(() => parseLayout(file({ customItems: [entry("etagere", 80, 30)] }), catalog)).toThrow('Plan refusé : id personnalisé invalide ("etagere")');
     expect(() => parseLayout(file({ customItems: [entry("perso-a", 80, 30), entry("perso-a", 60, 30)] }), catalog)).toThrow("Plan refusé : id personnalisé en double (perso-a)");
     expect(() => parseLayout(file({ customItems: [entry("perso-a", 80, 30)] }), [entry("perso-a", 10, 10)])).toThrow("Plan refusé : id personnalisé en double (perso-a)");
   });
 
   test("valide les meubles personnalisés comme ceux créés dans l'interface", () => {
     expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 0, 30), name: "" }] }), catalog)).toThrow("Meuble refusé : nom vide");
+    expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 80, 30), name: 42 }] }), catalog)).toThrow("Meuble refusé : nom invalide");
     expect(() => parseLayout(file({ customItems: [{ ...entry("perso-a", 80, 30), height: 251 }] }), catalog)).toThrow("Meuble refusé : hauteur invalide, entier entre 1 et 250 cm attendu");
   });
 
