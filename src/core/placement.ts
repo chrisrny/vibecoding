@@ -66,3 +66,14 @@ export function isValid(box: Box, points: Point[], others: Box[]): boolean {
     !others.some((other) => overlaps(box, other))
   );
 }
+
+export function firstFreeSpot(item: CatalogItem, points: Point[], others: Box[]): { x: number; z: number } | null {
+  const [xs, zs] = [points.map((p) => p[0]), points.map((p) => p[1])];
+  const fromGrid = (v: number) => Math.ceil(v / GRID) * GRID;
+  for (let z = fromGrid(Math.min(...zs)); z + item.depth <= Math.max(...zs); z += GRID) {
+    for (let x = fromGrid(Math.min(...xs)); x + item.width <= Math.max(...xs); x += GRID) {
+      if (isValid({ x, z, width: item.width, depth: item.depth }, points, others)) return { x, z };
+    }
+  }
+  return null;
+}
