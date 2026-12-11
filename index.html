@@ -11,6 +11,8 @@
       label:hover { background: #eee; }
       label:focus-within { outline: 2px solid #06c; }
       #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+      select, button { font: inherit; padding: 6px 10px; }
+      button:disabled { opacity: 0.5; }
       #message { margin: 0; }
       #view { flex: 1; min-height: 0; overflow: hidden; }
       canvas { display: block; }
@@ -19,6 +21,10 @@
   <body>
     <header>
       <label>Ouvrir<input id="file" type="file" accept=".json" /></label>
+      <select id="catalog" aria-label="Meuble"></select>
+      <button id="add" type="button">Ajouter</button>
+      <button id="rotate" type="button" disabled>Tourner</button>
+      <button id="remove" type="button" disabled>Supprimer</button>
       <p id="message" role="alert"></p>
     </header>
     <main id="view"></main>

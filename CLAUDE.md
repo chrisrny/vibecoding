@@ -142,7 +142,8 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 ## Où on en est
 
 - Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
-- Étape 2 en cours : logique pure (`src/core/placement.ts`, `src/catalog.json`) dans la PR de `feature/meubles`, interface dans une seconde PR.
+- Étape 2 : logique pure fusionnée (PR #4), interface dans la PR de `feature/meubles-interface`. La démo du "Fait quand" de l'étape 2 reste à faire par l'humain.
+- Prochaine : étape 3 (sauvegarde et budget).
 - Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `eval` et `echo ... | bash` non analysés, `grep -r` peut afficher une clé sans nommer `.env`, `.env.staging` et `server/.env` lisibles par l'outil de lecture ; noms du hook encore en français.
 
 ## Décisions prises en route
