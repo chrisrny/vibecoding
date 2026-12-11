@@ -54,17 +54,17 @@ export function createScene(container: HTMLElement) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new RoomEnvironment();
   scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-  scene.environmentIntensity = 0.4;
+  scene.environmentIntensity = 0.45;
   envScene.dispose();
   pmrem.dispose();
 
-  const sun = new THREE.DirectionalLight("#fff5e6", 1.65);
+  const sun = new THREE.DirectionalLight("#ffe4c2", 1.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
-  sun.shadow.radius = 2.5;
-  scene.add(new THREE.HemisphereLight("#f2f6fb", "#8f7960", 0.32), sun, sun.target);
+  sun.shadow.radius = 4;
+  scene.add(new THREE.HemisphereLight("#fff1df", "#5c4634", 0.34), sun, sun.target);
 
   const camera = new THREE.PerspectiveCamera(45);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -86,7 +86,7 @@ export function createScene(container: HTMLElement) {
   const renderPass = new RenderPass(scene, camera);
   // Rayon et épaisseur en cm : les valeurs par défaut de GTAO supposent une scène en mètres.
   const aoPass = new GTAOPass(scene, camera, 1, 1);
-  aoPass.updateGtaoMaterial({ radius: 35, thickness: 12, distanceFallOff: 1, scale: 1.1 });
+  aoPass.updateGtaoMaterial({ radius: 35, thickness: 12, distanceFallOff: 1, scale: 1.15 });
   const outlinePass = new OutlinePass(new THREE.Vector2(1, 1), scene, camera);
   outlinePass.visibleEdgeColor.set("#3b82f6");
   outlinePass.hiddenEdgeColor.set("#1d4ed8");
@@ -231,6 +231,20 @@ export function createScene(container: HTMLElement) {
     controls2d.update();
   }
 
+  function disposeGroup(group: THREE.Object3D) {
+    scene.remove(group);
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      geometries.add(child.geometry);
+      if (Array.isArray(child.material)) child.material.forEach((m) => materials.add(m));
+      else materials.add(child.material);
+    });
+    geometries.forEach((g) => g.dispose());
+    materials.forEach((m) => m.dispose());
+  }
+
   return {
     canvas: renderer.domElement,
     setControls(enabled: boolean) {
@@ -250,36 +264,30 @@ export function createScene(container: HTMLElement) {
       overlay.add(measuresGroup);
     },
     showItems(list: { catalogId: string; box: Box; height: number; color: string; rotation: Placed["rotation"] }[], selected: number | null) {
-      for (const group of itemGroups) {
-        scene.remove(group);
-        const geometries = new Set<THREE.BufferGeometry>();
-        const materials = new Set<THREE.Material>();
-        group.traverse((child) => {
-          if (!(child instanceof THREE.Mesh)) return;
-          geometries.add(child.geometry);
-          if (Array.isArray(child.material)) child.material.forEach((m) => materials.add(m));
-          else materials.add(child.material);
-        });
-        geometries.forEach((g) => g.dispose());
-        materials.forEach((m) => m.dispose());
-      }
+      // Pendant un glisser, seule la position change : on garde le groupe au lieu de refaire géométries et matériaux.
+      const previous = itemGroups;
       itemGroups = list.map(({ catalogId, box, height, color, rotation }, i) => {
         const turned = rotation % 180 !== 0;
-        const group = buildFurniture(
-          { id: catalogId, width: turned ? box.depth : box.width, depth: turned ? box.width : box.depth, height, color },
-          rotation,
-        );
+        const spec = { id: catalogId, width: turned ? box.depth : box.width, depth: turned ? box.width : box.depth, height, color };
+        const key = `${spec.id}|${spec.width}|${spec.depth}|${height}|${color}|${rotation}`;
+        let group = previous[i];
+        if (group?.userData.key !== key) {
+          if (group) disposeGroup(group);
+          group = buildFurniture(spec, rotation);
+          group.userData.key = key;
+          group.traverse((child) => (child.userData.itemIndex = i));
+          scene.add(group);
+        }
         group.position.set(box.x + box.width / 2, 0, box.z + box.depth / 2);
         group.traverse((child) => {
-          child.userData.itemIndex = i;
-          if (i === selected && child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-            child.material.emissive.set("#3a6ea5");
-            child.material.emissiveIntensity = 0.25;
+          if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+            child.material.emissive.set(i === selected ? "#3a6ea5" : "#000000");
+            child.material.emissiveIntensity = i === selected ? 0.25 : 1;
           }
         });
-        scene.add(group);
         return group;
       });
+      previous.slice(list.length).forEach(disposeGroup);
       outlinePass.selectedObjects = selected === null ? [] : [itemGroups[selected]];
     },
     pickItem(event: PointerEvent): number | null {
