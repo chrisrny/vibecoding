@@ -143,19 +143,32 @@ export function getProceduralTexture(kind: MaterialKind, hex: string, repeatX = 
   texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = 4;
+  texture.anisotropy = 8;
   texture.repeat.set(repeatX, repeatY);
   texture.needsUpdate = true;
   textureCache.set(key, texture);
   return texture;
 }
 
-export function createMaterial(kind: MaterialKind, hex: string, shadeFactor = 0, repeatX = 1, repeatY = 1): THREE.MeshStandardMaterial {
+// Relief tiré de la texture de couleur : les zones sombres (joints, fibres, trame) deviennent des creux.
+const BUMP_SCALE: Record<MaterialKind, number> = { wood: 0.6, fabric: 1.6, metal: 0, parquet: 1.4, plaster: 1.2 };
+
+const FINISH: Record<MaterialKind, THREE.MeshPhysicalMaterialParameters> = {
+  wood: { clearcoat: 0.3, clearcoatRoughness: 0.4 },
+  fabric: { sheen: 1, sheenRoughness: 0.55 },
+  metal: { clearcoat: 0.5, clearcoatRoughness: 0.15 },
+  parquet: { clearcoat: 0.45, clearcoatRoughness: 0.28 },
+  plaster: {},
+};
+
+export function createMaterial(kind: MaterialKind, hex: string, shadeFactor = 0, repeatX = 1, repeatY = 1): THREE.MeshPhysicalMaterial {
   const tinted = shadeHex(hex, shadeFactor);
   const map = getProceduralTexture(kind, tinted, repeatX, repeatY);
-  return new THREE.MeshStandardMaterial({
+  return new THREE.MeshPhysicalMaterial({
     color: map ? "#ffffff" : tinted,
-    ...(map ? { map } : {}),
+    ...(map ? { map, bumpMap: map, bumpScale: BUMP_SCALE[kind] } : {}),
+    ...(kind === "fabric" ? { sheenColor: shadeHex(tinted, 0.45) } : {}),
+    ...FINISH[kind],
     ...materialSettings(kind),
   });
 }
