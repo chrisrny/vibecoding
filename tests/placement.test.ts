@@ -44,6 +44,12 @@ describe("aimantation", () => {
     expect(snap(box(606, 512, 80, 40), square, [box(501, 500, 100, 100)])).toEqual({ x: 605, z: 510 });
   });
 
+  test("aimantation sur l'axe z, au mur et à un meuble", () => {
+    const room: Point[] = [[0, 0], [347, 0], [347, 300], [0, 300]];
+    expect(snap(box(100, 247, 100, 50), room, [])).toEqual({ x: 100, z: 250 });
+    expect(snap(box(100, 153, 100, 50), room, [box(0, 0, 50, 150)])).toEqual({ x: 100, z: 150 });
+  });
+
   test("le plus proche gagne", () => {
     const room: Point[] = [[0, 0], [347, 0], [347, 300], [0, 300]];
     expect(snap(box(244, 100), room, [box(142, 0, 100, 50)])).toEqual({ x: 242, z: 100 });
@@ -89,6 +95,7 @@ describe("validité", () => {
   test("contact bord à bord et contre les murs accepté", () => {
     expect(isValid(box(200, 0), square, [box(100, 0)])).toBe(true);
     expect(isValid(box(900, 950), square, [])).toBe(true);
+    expect(isValid(box(0, 50), square, [box(0, 0)])).toBe(true);
   });
 
   test("chevauchement d'1 cm refusé", () => {
@@ -128,6 +135,11 @@ describe("premier emplacement libre", () => {
   test("z croissant puis x croissant", () => {
     expect(firstFreeSpot(item(100, 50), square, [box(0, 0, 100, 50)])).toEqual({ x: 100, z: 0 });
     expect(firstFreeSpot(item(100, 50), square, [box(0, 0, 1000, 50)])).toEqual({ x: 0, z: 50 });
+  });
+
+  test("pièce en L sans coin en (0, 0)", () => {
+    const room: Point[] = [[250, 0], [500, 0], [500, 450], [0, 450], [0, 150], [250, 150]];
+    expect(firstFreeSpot(item(100, 50), room, [])).toEqual({ x: 250, z: 0 });
   });
 
   test("pièce pleine : aucun emplacement", () => {
