@@ -9,18 +9,18 @@ CONFIG = Path(__file__).resolve().parent.parent / ".claude"
 SCRIPT = CONFIG / "hooks" / "garde-git.py"
 
 
-def lancer(stdin):
+def run_hook(stdin):
     return subprocess.run(
         [sys.executable, str(SCRIPT)], input=stdin, capture_output=True, text=True
     )
 
 
-def outil(nom, **entree):
-    return lancer(json.dumps({"tool_name": nom, "tool_input": entree}))
+def run_tool(name, **tool_input):
+    return run_hook(json.dumps({"tool_name": name, "tool_input": tool_input}))
 
 
-def commande(cmd):
-    return lancer(json.dumps({"tool_input": {"command": cmd}}))
+def run_command(cmd):
+    return run_hook(json.dumps({"tool_input": {"command": cmd}}))
 
 
 class TestGardeGit(unittest.TestCase):
@@ -85,9 +85,9 @@ class TestGardeGit(unittest.TestCase):
             "git grep --no-index KEY",
         ]:
             with self.subTest(cmd=cmd):
-                resultat = commande(cmd)
-                self.assertEqual(resultat.returncode, 2)
-                self.assertIn("Bloqué par garde-git : ", resultat.stderr)
+                result = run_command(cmd)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Bloqué par garde-git : ", result.stderr)
 
     def test_autorise(self):
         for cmd in [
@@ -118,10 +118,10 @@ class TestGardeGit(unittest.TestCase):
             "git grep KEY",
         ]:
             with self.subTest(cmd=cmd):
-                self.assertEqual(commande(cmd).returncode, 0)
+                self.assertEqual(run_command(cmd).returncode, 0)
 
     def test_outils_de_lecture_bloques(self):
-        for nom, entree in [
+        for name, tool_input in [
             ("Read", {"file_path": "/depot/.env"}),
             ("Read", {"file_path": "/depot/.env.staging"}),
             ("Read", {"file_path": "server/.env"}),
@@ -131,29 +131,29 @@ class TestGardeGit(unittest.TestCase):
             ("Glob", {"pattern": "**/.env.*"}),
             ("Glob", {"pattern": ".env", "path": "/depot"}),
         ]:
-            with self.subTest(nom=nom, entree=entree):
-                resultat = outil(nom, **entree)
-                self.assertEqual(resultat.returncode, 2)
-                self.assertIn("Bloqué par garde-git : ", resultat.stderr)
+            with self.subTest(name=name, tool_input=tool_input):
+                result = run_tool(name, **tool_input)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Bloqué par garde-git : ", result.stderr)
 
     def test_outils_de_lecture_autorises(self):
-        for nom, entree in [
+        for name, tool_input in [
             ("Read", {"file_path": "/depot/.env.example"}),
             ("Read", {"file_path": "/depot/src/main.ts"}),
             ("Grep", {"pattern": "\\.env", "path": "src"}),
             ("Glob", {"pattern": "**/*.ts"}),
         ]:
-            with self.subTest(nom=nom, entree=entree):
-                self.assertEqual(outil(nom, **entree).returncode, 0)
+            with self.subTest(name=name, tool_input=tool_input):
+                self.assertEqual(run_tool(name, **tool_input).returncode, 0)
 
     def test_hook_branche_sur_les_outils_de_lecture(self):
         hooks = json.loads((CONFIG / "settings.json").read_text())["hooks"]["PreToolUse"]
         self.assertTrue(any(h["matcher"] == "Read|Grep|Glob" for h in hooks))
 
     def test_permissions_de_lecture(self):
-        regles = json.loads((CONFIG / "settings.json").read_text())["permissions"]["deny"]
-        motifs = [r.removeprefix("Read(**/").removesuffix(")") for r in regles]
-        for nom, interdit in [
+        rules = json.loads((CONFIG / "settings.json").read_text())["permissions"]["deny"]
+        patterns = [r.removeprefix("Read(**/").removesuffix(")") for r in rules]
+        for name, forbidden in [
             (".env.staging", True),
             (".env", True),
             (".env.local", True),
@@ -163,11 +163,11 @@ class TestGardeGit(unittest.TestCase):
             (".env.test", True),
             (".env.example", False),
         ]:
-            with self.subTest(nom=nom):
-                self.assertEqual(any(fnmatch(nom, m) for m in motifs), interdit)
+            with self.subTest(name=name):
+                self.assertEqual(any(fnmatch(name, m) for m in patterns), forbidden)
 
     def test_json_invalide(self):
-        self.assertEqual(lancer("pas du json").returncode, 0)
+        self.assertEqual(run_hook("pas du json").returncode, 0)
 
 
 if __name__ == "__main__":

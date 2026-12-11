@@ -36,19 +36,19 @@ def segments(command):
     yield piped, segment
 
 
-def apres(tokens, *mots):
-    n = len(mots)
+def after(tokens, *words):
+    n = len(words)
     for i in range(len(tokens) - n + 1):
-        if tuple(tokens[i:i + n]) == mots:
+        if tuple(tokens[i:i + n]) == words:
             return tokens[i + n:]
     return None
 
 
 def git_push(tokens):
-    debut = next((i for i, t in enumerate(tokens) if os.path.basename(t) == "git"), None)
-    if debut is None:
+    start = next((i for i, t in enumerate(tokens) if os.path.basename(t) == "git"), None)
+    if start is None:
         return None
-    args = tokens[debut + 1:]
+    args = tokens[start + 1:]
     while args and args[0].startswith("-"):
         args = args[2:] if args[0] in ("-C", "-c") else args[1:]
     if args and args[0] == "push":
@@ -56,13 +56,13 @@ def git_push(tokens):
     return None
 
 
-def sous_commande(tokens):
+def nested_command(tokens):
     for i, token in enumerate(tokens):
         if os.path.basename(token) in SHELLS:
-            reste = tokens[i + 1:]
-            for j, arg in enumerate(reste):
+            rest = tokens[i + 1:]
+            for j, arg in enumerate(rest):
                 if SHORT_COMMAND.fullmatch(arg):
-                    return next((a for a in reste[j + 1:] if not a.startswith("-")), None)
+                    return next((a for a in rest[j + 1:] if not a.startswith("-")), None)
     return None
 
 
@@ -102,7 +102,7 @@ def unprotected_search(tokens, word):
     return not targets or any(covers_project(t) for t in targets)
 
 
-def motif(tokens, piped=False):
+def check(tokens, piped=False):
     if not tokens:
         return None
     word = command_word(tokens)
@@ -122,9 +122,9 @@ def motif(tokens, piped=False):
         for arg in args:
             if not arg.startswith("-") and arg.lstrip("+").split(":")[-1] in ("main", "refs/heads/main"):
                 return "push direct vers main interdit, passe par une PR"
-    if apres(tokens, "gh", "pr", "merge") is not None:
+    if after(tokens, "gh", "pr", "merge") is not None:
         return "pas de fusion en ligne de commande : fusionne par l'outil de PR, après la relecture décrite dans Workflow"
-    api = apres(tokens, "gh", "api")
+    api = after(tokens, "gh", "api")
     if api is not None and any(GH_API.search(arg) for arg in api):
         return "fusion ou suppression de branche par gh api interdite"
     if unprotected_search(tokens, word):
@@ -134,17 +134,17 @@ def motif(tokens, piped=False):
             continue
         if ENV.search(arg) and not arg.endswith(".env.example"):
             return f"accès à {arg} interdit (secrets)"
-    imbriquee = sous_commande(tokens)
-    if imbriquee:
-        return analyser(imbriquee)
+    nested = nested_command(tokens)
+    if nested:
+        return analyze(nested)
     return None
 
 
-def analyser(command):
+def analyze(command):
     for piped, tokens in segments(command):
-        raison = motif(tokens, piped)
-        if raison:
-            return raison
+        reason = check(tokens, piped)
+        if reason:
+            return reason
     return None
 
 
@@ -163,13 +163,13 @@ def main():
         data = json.load(sys.stdin)
         name, tool_input = data.get("tool_name"), data["tool_input"]
         if name in ("Read", "Grep", "Glob"):
-            raison = read_tool_reason(name, tool_input)
+            reason = read_tool_reason(name, tool_input)
         else:
-            raison = analyser(tool_input["command"])
+            reason = analyze(tool_input["command"])
     except (ValueError, KeyError, TypeError, AttributeError):
         return 0
-    if raison:
-        print(f"Bloqué par garde-git : {raison}", file=sys.stderr)
+    if reason:
+        print(f"Bloqué par garde-git : {reason}", file=sys.stderr)
         return 2
     return 0
 
