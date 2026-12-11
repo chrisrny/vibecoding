@@ -49,6 +49,16 @@ describe("forme de la pièce", () => {
   test("mur en biais refusé", () => refuse(JSON.stringify(murBiais), "mur en biais entre (400, 300) et (10, 305)"));
   test("sommets alignés refusés", () =>
     refuse(plan([[0, 0], [200, 0], [400, 0], [400, 300], [0, 300]]), "sommets alignés autour de (200, 0)"));
+  test("côtés qui se croisent refusés", () =>
+    refuse(
+      plan([[0, 0], [200, 0], [200, 200], [100, 200], [100, 100], [300, 100], [300, 300], [0, 300]]),
+      "les murs (200, 0)-(200, 200) et (100, 100)-(300, 100) se croisent",
+    ));
+  test("sommet posé sur un autre côté refusé", () =>
+    refuse(
+      plan([[0, 0], [300, 0], [300, 300], [100, 300], [100, 100], [200, 100], [200, 300], [0, 300]]),
+      "les murs (300, 300)-(100, 300) et (200, 100)-(200, 300) se croisent",
+    ));
   test("demi-tour sur un mur refusé", () =>
     refuse(plan([[0, 0], [400, 0], [400, 300], [400, 100], [0, 100]]), "sommets alignés autour de (400, 300)"));
 });
