@@ -91,7 +91,7 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 
 - Après toute modification de code, avant la PR : lancer l'agent `relecteur` et traiter ses remarques BLOQUANT et À CORRIGER (ou justifier le refus).
 - Pour démarrer une étape de la roadmap : utiliser le skill `nouvelle-etape`.
-- Hook en place : `.claude/hooks/garde-git.py` (PreToolUse sur Bash) bloque le push vers `main`, le push forcé, `gh pr merge` et la lecture d'un `.env`. Testé par `tests/test_garde_git.py`.
+- Hook en place : `.claude/hooks/garde-git.py` (PreToolUse sur Bash) bloque le push vers `main`, le push forcé, `gh pr merge`, `eval`, un pipe ou un here-string vers un shell, et la lecture d'un `.env` (Bash, mais aussi Read, Grep et Glob par le même script). Testé par `tests/test_garde_git.py`.
 - Une consigne donnée deux fois dans la conversation est écrite ici, section Décisions, avec sa date et son origine.
 
 ## Garde-fous
@@ -142,10 +142,9 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 ## Où on en est
 
 - Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
-- Étape 2 fusionnée (PR #4 logique, #5 interface). La démo du "Fait quand" de l'étape 2 reste à faire par l'humain.
-- Étape 3 (sauvegarde et budget) dans la PR de `feature/sauvegarde-budget` ; sa démo reste à faire par l'humain.
+- Étape 2 fusionnée (PR #4 logique, #5 interface) et étape 3 fusionnée (PR #6). Leurs démos du "Fait quand" restent à faire par l'humain.
 - Prochaine : étape 4 (optionnelle), après validation de l'encadrant.
-- Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `eval` et `echo ... | bash` non analysés, `grep -r` peut afficher une clé sans nommer `.env`, `.env.staging` et `server/.env` lisibles par l'outil de lecture ; noms du hook encore en français.
+- Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `find -exec` et `xargs` vers `grep` ou `cat` ; les interpréteurs (`python3 -c`, `node -e`) ; `git show HEAD:.env` ; un `grep -r` récursif sur un sous-dossier (`grep -r clé server/`) ; un heredoc envoyé à un shell, analysé ligne à ligne ; une variable, `source` ou `"$(...)"` entre guillemets non analysés ; Grep et Glob ne voient que les noms de fichiers donnés, pas ceux que la recherche parcourt. Faux positifs connus : une commande qui nomme `.env` ou un joker sans le lire (message de commit avec `.env` entre backticks, regex `.*` en argument).
 
 ## Décisions prises en route
 
@@ -170,3 +169,8 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : Retour arrière supprime aussi le meuble sélectionné. Origine : choix de l'humain, le MacBook n'a pas de touche Suppr.
 - 11/12 : une position valide exige aussi le centre de l'emprise dans la pièce. Origine : choix de l'humain en validant le plan de l'étape 2 ; un meuble posé dans le creux d'un U avait ses 4 coins sur des murs sans qu'aucun mur ne le traverse.
 - 11/12 : `"items": null` refusé comme tout `items` qui n'est pas un tableau ; seul un `items` absent vaut liste vide. Origine : relecture de l'étape 3, règle non tranchée ; décision de l'agent pendant l'absence de l'humain, qui a demandé de trancher seul.
+- 11/12 : `eval` et tout shell alimenté par un pipe ou un `<<<` sont refusés d'office au lieu d'analyser leur contenu. Origine : limite connue de garde-git ; le contenu est dynamique, et le dépôt n'en a pas l'usage.
+- 11/12 : le hook garde-git couvre aussi Read, Grep et Glob (même script, matcher `Read|Grep|Glob`), et `deny` énumère `**/.env`, `.env.local`, `.env.*.local`, `.env.production`, `.env.development`, `.env.test`, `.env.staging` sans `.env.*` pour que `.env.example` reste lisible. Origine : limite connue de garde-git, `.env.staging` et `server/.env` lisibles par Read.
+- 11/12 : `grep -r` (et `rg`, `ag`, `git grep` avec `-u`, `--no-ignore`, `--no-index`...) est refusé seulement sans `--exclude=.env*` ou `-g '!.env*'` et quand la cible est la racine du dépôt, un parent, `*` ou absente ; les autres recherches passent. Origine : limite connue de garde-git, refuser toute recherche récursive aurait été trop intrusif.
+- 11/12 : noms du hook et de ses tests en anglais, messages en français. Origine : limite connue de garde-git, règle de style.
+- 11/12 : un hook de liste noire ne peut pas tout fermer ; garde-git vise les erreurs d'inattention, pas un attaquant. La vraie protection reste `.gitignore`, la protection de `main` sur GitHub et la relecture. Origine : relecture du hook, une dizaine de contournements trouvés à chaque tour.
