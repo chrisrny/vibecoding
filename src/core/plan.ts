@@ -14,7 +14,8 @@ export function parsePlan(text: string): Room {
   } catch {
     refuse("JSON invalide");
   }
-  if (data?.version !== 1) refuse(`version inconnue (${JSON.stringify(data?.version)})`);
+  if (data?.version === undefined) refuse("version manquante");
+  if (data.version !== 1) refuse(`version inconnue (${JSON.stringify(data.version)})`);
   const room = data.room;
   if (typeof room !== "object" || room === null) refuse("pièce manquante");
   if (typeof room.name !== "string") refuse("nom de pièce manquant");
@@ -47,7 +48,8 @@ function checkShape(points: Point[]) {
   points.forEach((b, i) => {
     const a = points[(i + n - 1) % n];
     if ((a[0] === b[0]) === (b[0] === next(i)[0])) refuse(`sommets alignés autour de ${format(b)}`);
-  });  // Côtés à angles droits : deux côtés se touchent si leurs boîtes englobantes se chevauchent.
+  });
+  // Côtés à angles droits : deux côtés se touchent si leurs boîtes englobantes se chevauchent.
   for (let i = 0; i < n; i++) {
     for (let j = i + 2; j < n - (i === 0 ? 1 : 0); j++) {
       const [a, b, c, d] = [points[i], next(i), points[j], next(j)];
