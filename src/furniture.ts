@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Placed } from "./core/placement";
+import { createMaterial } from "./materials";
 
 export type FurnitureSpec = {
   id: string;
@@ -9,17 +11,76 @@ export type FurnitureSpec = {
   color: string;
 };
 
-const WHITE = new THREE.Color("#ffffff");
-const BLACK = new THREE.Color("#000000");
+const WOOD_TILE = 80;
+const FABRIC_TILE = 32;
 
-function shade(hex: string, factor: number): THREE.MeshLambertMaterial {
-  const color = new THREE.Color(hex);
-  if (factor > 0) color.lerp(WHITE, factor);
-  else if (factor < 0) color.lerp(BLACK, -factor);
-  return new THREE.MeshLambertMaterial({ color });
+function scaleUVs(geometry: THREE.BufferGeometry, tileCm: number) {
+  const pos = geometry.attributes.position;
+  const norm = geometry.attributes.normal;
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const ax = Math.abs(norm.getX(i));
+    const ay = Math.abs(norm.getY(i));
+    const az = Math.abs(norm.getZ(i));
+    const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    if (ay >= ax && ay >= az) uv.setXY(i, x / tileCm, z / tileCm);
+    else if (az >= ax) uv.setXY(i, x / tileCm, y / tileCm);
+    else uv.setXY(i, z / tileCm, y / tileCm);
+  }
+  uv.needsUpdate = true;
 }
 
-function addPart(
+function boxGeo(sx: number, sy: number, sz: number, tileCm = WOOD_TILE): THREE.BufferGeometry {
+  const geo = new THREE.BoxGeometry(sx, sy, sz);
+  scaleUVs(geo, tileCm);
+  return geo;
+}
+
+function roundedGeo(sx: number, sy: number, sz: number, radius: number, tileCm = WOOD_TILE, segments = 3): THREE.BufferGeometry {
+  const r = Math.min(radius, sx / 2 - 0.05, sy / 2 - 0.05, sz / 2 - 0.05);
+  const geo = new RoundedBoxGeometry(sx, sy, sz, segments, Math.max(0.2, r));
+  scaleUVs(geo, tileCm);
+  return geo;
+}
+
+function cushionGeo(sx: number, sy: number, sz: number, radius: number, dome: number): THREE.BufferGeometry {
+  const r = Math.min(radius, sx / 2 - 0.05, sy / 2 - 0.05, sz / 2 - 0.05);
+  const geo = new RoundedBoxGeometry(sx, sy, sz, 4, Math.max(0.2, r));
+  const pos = geo.attributes.position;
+  const [hx, hy, hz] = [sx / 2, sy / 2, sz / 2];
+  for (let i = 0; i < pos.count; i++) {
+    const vy = pos.getY(i);
+    if (vy <= 0) continue;
+    const nx = Math.min(1, Math.abs(pos.getX(i)) / hx);
+    const nz = Math.min(1, Math.abs(pos.getZ(i)) / hz);
+    const edge = 1 - (1 - nx * nx) * (1 - nz * nz);
+    pos.setY(i, vy - dome * edge * (vy / hy));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  scaleUVs(geo, FABRIC_TILE);
+  return geo;
+}
+
+function place(
+  group: THREE.Group,
+  geometry: THREE.BufferGeometry,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  z0: number,
+  z1: number,
+  material: THREE.MeshStandardMaterial,
+) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+}
+
+function addBox(
   group: THREE.Group,
   x0: number,
   x1: number,
@@ -27,11 +88,25 @@ function addPart(
   y1: number,
   z0: number,
   z1: number,
-  material: THREE.MeshLambertMaterial,
+  material: THREE.MeshStandardMaterial,
+  tileCm = WOOD_TILE,
 ) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), material);
-  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  group.add(mesh);
+  place(group, boxGeo(x1 - x0, y1 - y0, z1 - z0, tileCm), x0, x1, y0, y1, z0, z1, material);
+}
+
+function addRounded(
+  group: THREE.Group,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  z0: number,
+  z1: number,
+  material: THREE.MeshStandardMaterial,
+  radius: number,
+  tileCm = WOOD_TILE,
+) {
+  place(group, roundedGeo(x1 - x0, y1 - y0, z1 - z0, radius, tileCm), x0, x1, y0, y1, z0, z1, material);
 }
 
 function addLegs(
@@ -41,64 +116,79 @@ function addLegs(
   inset: number,
   size: number,
   height: number,
-  material: THREE.MeshLambertMaterial,
+  material: THREE.MeshStandardMaterial,
   frontInset = inset,
 ) {
+  const geo = boxGeo(size, height, size, WOOD_TILE);
   for (const sx of [-1, 1]) {
     const x0 = sx < 0 ? -hw + inset : hw - inset - size;
     const zBack = -hd + inset;
     const zFront = hd - frontInset - size;
-    addPart(group, x0, x0 + size, 0, height, zBack, zBack + size, material);
-    addPart(group, x0, x0 + size, 0, height, zFront, zFront + size, material);
+    place(group, geo, x0, x0 + size, 0, height, zBack, zBack + size, material);
+    place(group, geo, x0, x0 + size, 0, height, zFront, zFront + size, material);
   }
 }
 
 function buildBed(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const frame = shade(color, 0);
-  const dark = shade(color, -0.32);
-  const mattress = shade(color, 0.72);
-  const pillow = shade(color, 0.88);
+  const frame = createMaterial("wood", color, 0);
+  const dark = createMaterial("wood", color, -0.32);
+  const mattress = createMaterial("fabric", color, 0.78);
+  const duvet = createMaterial("fabric", color, 0.52);
+  const pillow = createMaterial("fabric", color, 0.9);
   const headD = 8;
   const footH = 8;
   const frameTop = 20;
-  const mattressTop = 32;
+  const mattressTop = 31;
 
-  addPart(group, -hw, hw, 0, h, -hd, -hd + headD, frame);
-  addPart(group, -hw + 2, -hw + 10, 0, footH, hd - 10, hd - 2, dark);
-  addPart(group, hw - 10, hw - 2, 0, footH, hd - 10, hd - 2, dark);
-  addPart(group, -hw, hw, footH, frameTop, -hd + headD, hd, frame);
-  addPart(group, -hw + 4, hw - 4, frameTop, mattressTop, -hd + headD + 2, hd - 4, mattress);
-  addPart(group, -hw + 8, -4, mattressTop, mattressTop + 5, -hd + headD + 6, -hd + headD + 38, pillow);
-  addPart(group, 4, hw - 8, mattressTop, mattressTop + 5, -hd + headD + 6, -hd + headD + 38, pillow);
+  addRounded(group, -hw, hw, 0, h, -hd, -hd + headD, frame, 1.2);
+  const footGeo = boxGeo(8, footH, 8, WOOD_TILE);
+  place(group, footGeo, -hw + 2, -hw + 10, 0, footH, hd - 10, hd - 2, dark);
+  place(group, footGeo, hw - 10, hw - 2, 0, footH, hd - 10, hd - 2, dark);
+  addRounded(group, -hw, hw, footH, frameTop, -hd + headD, hd, frame, 0.8);
+  addRounded(group, -hw + 4, hw - 4, frameTop, mattressTop, -hd + headD + 2, hd - 4, mattress, 2.8, FABRIC_TILE);
+  addRounded(group, -hw + 3.5, hw - 3.5, mattressTop, mattressTop + 2.5, -hd + headD + 54, hd - 3.5, duvet, 1.4, FABRIC_TILE);
+
+  const pillowW = hw - 12;
+  const pillowGeo = cushionGeo(pillowW, 6.5, 32, 2.4, 1.8);
+  place(group, pillowGeo, -hw + 8, -4, mattressTop, mattressTop + 6.5, -hd + headD + 6, -hd + headD + 38, pillow);
+  place(group, pillowGeo, 4, hw - 8, mattressTop, mattressTop + 6.5, -hd + headD + 6, -hd + headD + 38, pillow);
 }
 
 function buildWardrobe(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const body = shade(color, -0.14);
-  const door = shade(color, 0.08);
-  const dark = shade(color, -0.42);
+  const body = createMaterial("wood", color, -0.16);
+  const door = createMaterial("wood", color, 0.06);
+  const plinth = createMaterial("wood", color, -0.38);
+  const handle = createMaterial("metal", color, -0.5);
   const plinthH = 8;
   const doorD = 2.5;
   const handleD = 2.5;
   const frontZ = hd - handleD - doorD;
-  const gap = 1.5;
+  const gap = 1.6;
 
-  addPart(group, -hw, hw, 0, plinthH, -hd, frontZ - 2, dark);
-  addPart(group, -hw, hw, plinthH, h, -hd, frontZ, body);
-  addPart(group, -hw + gap, -gap / 2, plinthH + gap, h - gap, frontZ, hd - handleD, door);
-  addPart(group, gap / 2, hw - gap, plinthH + gap, h - gap, frontZ, hd - handleD, door);
-  addPart(group, -7, -4.5, h * 0.45, h * 0.56, hd - handleD, hd, dark);
-  addPart(group, 4.5, 7, h * 0.45, h * 0.56, hd - handleD, hd, dark);
+  addBox(group, -hw, hw, 0, plinthH, -hd, frontZ - 2, plinth);
+  addBox(group, -hw, hw, plinthH, h, -hd, frontZ, body);
+
+  const doorW = hw - gap * 1.5;
+  const doorH = h - plinthH - 2 * gap;
+  const doorGeo = roundedGeo(doorW, doorH, doorD, 0.7);
+  place(group, doorGeo, -hw + gap, -gap / 2, plinthH + gap, h - gap, frontZ, hd - handleD, door);
+  place(group, doorGeo, gap / 2, hw - gap, plinthH + gap, h - gap, frontZ, hd - handleD, door);
+
+  const handleH = h * 0.11;
+  const handleGeo = roundedGeo(2.2, handleH, handleD, 0.5);
+  place(group, handleGeo, -7, -4.8, h * 0.45, h * 0.45 + handleH, hd - handleD, hd, handle);
+  place(group, handleGeo, 4.8, 7, h * 0.45, h * 0.45 + handleH, hd - handleD, hd, handle);
 }
 
 function buildSeat(group: THREE.Group, w: number, d: number, h: number, color: string, cushions: number) {
   const [hw, hd] = [w / 2, d / 2];
-  const main = shade(color, 0);
-  const base = shade(color, -0.18);
-  const seatMat = shade(color, 0.16);
-  const backMat = shade(color, 0.1);
-  const leg = shade(color, -0.45);
+  const main = createMaterial("fabric", color, 0);
+  const base = createMaterial("fabric", color, -0.18);
+  const seatMat = createMaterial("fabric", color, 0.14);
+  const backMat = createMaterial("fabric", color, 0.08);
+  const leg = createMaterial("wood", color, -0.48);
   const legH = cushions > 1 ? 10 : 12;
   const baseTop = legH + 14;
   const seatTop = baseTop + 18;
@@ -108,146 +198,165 @@ function buildSeat(group: THREE.Group, w: number, d: number, h: number, color: s
   const backCushionD = 10;
 
   addLegs(group, hw, hd, 3, cushions > 1 ? 7 : 6, legH, leg);
-  addPart(group, -hw, hw, legH, baseTop, -hd, hd, base);
-  addPart(group, -hw, hw, baseTop, h, -hd, -hd + backD, main);
-  addPart(group, -hw, -hw + armW, baseTop, armTop, -hd + backD, hd, main);
-  addPart(group, hw - armW, hw, baseTop, armTop, -hd + backD, hd, main);
+  addRounded(group, -hw, hw, legH, baseTop, -hd, hd, base, 1.5, FABRIC_TILE);
+  addRounded(group, -hw, hw, baseTop, h, -hd, -hd + backD, main, 2.5, FABRIC_TILE);
+
+  const armGeo = roundedGeo(armW, armTop - baseTop, d - backD, 2.4, FABRIC_TILE);
+  place(group, armGeo, -hw, -hw + armW, baseTop, armTop, -hd + backD, hd, main);
+  place(group, armGeo, hw - armW, hw, baseTop, armTop, -hd + backD, hd, main);
 
   const gap = cushions > 1 ? 2 : 1.5;
   const innerW = w - 2 * armW;
   const cushionW = (innerW - (cushions + 1) * gap) / cushions;
+  const seatGeo = cushionGeo(cushionW, seatTop - baseTop, d - backD, 3, 1.8);
+  const backGeo = cushionGeo(cushionW, h - 8 - seatTop, backCushionD, 2.6, 1.2);
   for (let i = 0; i < cushions; i++) {
     const x0 = -hw + armW + gap + i * (cushionW + gap);
     const x1 = x0 + cushionW;
-    addPart(group, x0, x1, baseTop, seatTop, -hd + backD, hd, seatMat);
-    addPart(group, x0, x1, seatTop, h - 8, -hd + backD, -hd + backD + backCushionD, backMat);
+    place(group, seatGeo, x0, x1, baseTop, seatTop, -hd + backD, hd, seatMat);
+    place(group, backGeo, x0, x1, seatTop, h - 8, -hd + backD, -hd + backD + backCushionD, backMat);
   }
 }
 
 function buildDesk(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const top = shade(color, 0.1);
-  const frame = shade(color, -0.2);
-  const drawer = shade(color, 0.02);
-  const handle = shade(color, -0.45);
+  const top = createMaterial("wood", color, 0.08);
+  const frame = createMaterial("wood", color, -0.2);
+  const groove = createMaterial("wood", color, -0.36);
+  const drawer = createMaterial("wood", color, 0.02);
+  const handle = createMaterial("metal", color, -0.5);
   const topT = 4.5;
   const legS = 5;
   const inset = 2;
 
   addLegs(group, hw, hd, inset, legS, h - topT, frame);
-  addPart(group, -hw + inset + legS, hw - inset - legS, h - topT - 20, h - topT, -hd + inset + 1, -hd + inset + 3.5, frame);
-  addPart(group, hw - 42, hw - inset - legS, h - topT - 16, h - topT, -hd + inset + 3.5, hd - inset - 2, frame);
-  addPart(group, hw - 41, hw - inset - legS - 1, h - topT - 14.5, h - topT - 1.5, hd - inset - 2, hd - inset, drawer);
-  addPart(group, hw - 28, hw - 21, h - topT - 9, h - topT - 7, hd - inset, hd, handle);
-  addPart(group, -hw, hw, h - topT, h, -hd, hd, top);
+  addBox(group, -hw + inset + legS, hw - inset - legS, h - topT - 20, h - topT, -hd + inset + 1, -hd + inset + 3.5, frame);
+  addBox(group, hw - 42, hw - inset - legS, h - topT - 16, h - topT, -hd + inset + 3.5, hd - inset - 2, groove);
+  addRounded(group, hw - 40.5, hw - inset - legS - 1.5, h - topT - 14.5, h - topT - 1.5, hd - inset - 2, hd - inset, drawer, 0.6);
+  addRounded(group, hw - 28.5, hw - 20.5, h - topT - 9, h - topT - 7, hd - inset, hd, handle, 0.4);
+  addRounded(group, -hw, hw, h - topT, h, -hd, hd, top, 1.2);
 }
 
 function buildChair(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const frame = shade(color, -0.22);
-  const seat = shade(color, 0.1);
-  const slat = shade(color, 0.04);
+  const frame = createMaterial("wood", color, -0.22);
+  const seat = createMaterial("wood", color, 0.08);
+  const slat = createMaterial("wood", color, 0.02);
   const legS = 4;
   const seatH = 45;
   const seatT = 4;
 
-  addPart(group, -hw, -hw + legS, 0, h, -hd, -hd + legS, frame);
-  addPart(group, hw - legS, hw, 0, h, -hd, -hd + legS, frame);
-  addPart(group, -hw, -hw + legS, 0, seatH - seatT, hd - legS, hd, frame);
-  addPart(group, hw - legS, hw, 0, seatH - seatT, hd - legS, hd, frame);
-  addPart(group, -hw, hw, seatH - seatT, seatH, -hd + legS, hd, seat);
-  addPart(group, -hw + legS, hw - legS, seatH - seatT, seatH, -hd, -hd + legS, seat);
-  addPart(group, -hw + legS, hw - legS, h - 14, h - 2, -hd + 0.5, -hd + legS - 0.5, slat);
-  addPart(group, -hw + legS, hw - legS, h - 30, h - 20, -hd + 0.5, -hd + legS - 0.5, slat);
+  const backLegGeo = boxGeo(legS, h, legS, WOOD_TILE);
+  const frontLegGeo = boxGeo(legS, seatH - seatT, legS, WOOD_TILE);
+  place(group, backLegGeo, -hw, -hw + legS, 0, h, -hd, -hd + legS, frame);
+  place(group, backLegGeo, hw - legS, hw, 0, h, -hd, -hd + legS, frame);
+  place(group, frontLegGeo, -hw, -hw + legS, 0, seatH - seatT, hd - legS, hd, frame);
+  place(group, frontLegGeo, hw - legS, hw, 0, seatH - seatT, hd - legS, hd, frame);
+
+  addRounded(group, -hw, hw, seatH - seatT, seatH, -hd + legS, hd, seat, 1.2);
+  addBox(group, -hw + legS, hw - legS, seatH - seatT, seatH, -hd, -hd + legS, seat);
+
+  const slatGeo = roundedGeo(w - 2 * legS, 11, legS - 1, 0.6);
+  place(group, slatGeo, -hw + legS, hw - legS, h - 13, h - 2, -hd + 0.5, -hd + legS - 0.5, slat);
+  place(group, slatGeo, -hw + legS, hw - legS, h - 30, h - 19, -hd + 0.5, -hd + legS - 0.5, slat);
 }
 
 function buildCoffeeTable(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const top = shade(color, 0.08);
-  const leg = shade(color, -0.25);
-  const shelf = shade(color, -0.06);
+  const top = createMaterial("wood", color, 0.08);
+  const leg = createMaterial("wood", color, -0.25);
+  const shelf = createMaterial("wood", color, -0.06);
   const topT = 4;
   const legS = 5;
   const inset = 3;
 
   addLegs(group, hw, hd, inset, legS, h - topT, leg);
-  addPart(group, -hw + inset + legS, hw - inset - legS, 11, 13.5, -hd + inset, hd - inset, shelf);
-  addPart(group, -hw, hw, h - topT, h, -hd, hd, top);
+  addRounded(group, -hw + inset + legS, hw - inset - legS, 11, 13.5, -hd + inset, hd - inset, shelf, 0.7);
+  addRounded(group, -hw, hw, h - topT, h, -hd, hd, top, 1.4);
 }
 
 function buildShelf(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const side = shade(color, -0.08);
-  const shelf = shade(color, 0.08);
-  const back = shade(color, -0.24);
+  const side = createMaterial("wood", color, -0.08);
+  const shelf = createMaterial("wood", color, 0.08);
+  const back = createMaterial("wood", color, -0.24);
   const sideT = 3;
   const backT = 1.5;
   const shelfT = 2.5;
   const count = 6;
 
-  addPart(group, -hw, -hw + sideT, 0, h, -hd, hd, side);
-  addPart(group, hw - sideT, hw, 0, h, -hd, hd, side);
-  addPart(group, -hw + sideT, hw - sideT, 0, h, -hd, -hd + backT, back);
+  const sideGeo = boxGeo(sideT, h, d, WOOD_TILE);
+  place(group, sideGeo, -hw, -hw + sideT, 0, h, -hd, hd, side);
+  place(group, sideGeo, hw - sideT, hw, 0, h, -hd, hd, side);
+  addBox(group, -hw + sideT, hw - sideT, 0, h, -hd, -hd + backT, back);
+
+  const shelfGeo = roundedGeo(w - 2 * sideT, shelfT, d - backT, 0.5);
   for (let i = 0; i < count; i++) {
     const y0 = (i * (h - shelfT)) / (count - 1);
-    addPart(group, -hw + sideT, hw - sideT, y0, y0 + shelfT, -hd + backT, hd, shelf);
+    place(group, shelfGeo, -hw + sideT, hw - sideT, y0, y0 + shelfT, -hd + backT, hd, shelf);
   }
 }
 
 function buildDresser(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const top = shade(color, 0.12);
-  const body = shade(color, -0.14);
-  const drawer = shade(color, 0.06);
-  const dark = shade(color, -0.42);
+  const top = createMaterial("wood", color, 0.1);
+  const body = createMaterial("wood", color, -0.24);
+  const drawer = createMaterial("wood", color, 0.05);
+  const leg = createMaterial("wood", color, -0.38);
+  const handle = createMaterial("metal", color, -0.5);
   const legH = 6;
   const topT = 3;
-  const drawerD = 2;
+  const drawerD = 2.2;
   const handleD = 2.5;
   const frontZ = hd - handleD - drawerD;
   const gap = 2;
   const count = 3;
   const drawerH = (h - topT - legH - (count + 1) * gap) / count;
 
-  addLegs(group, hw, hd, 2, 5, legH, dark, handleD + drawerD + 2);
-  addPart(group, -hw, hw, h - topT, h, -hd, hd - handleD, top);
-  addPart(group, -hw, hw, legH, h - topT, -hd, frontZ, body);
+  addLegs(group, hw, hd, 2, 5, legH, leg, handleD + drawerD + 2);
+  addBox(group, -hw, hw, legH, h - topT, -hd, frontZ, body);
+
+  const drawerGeo = roundedGeo(w - 2 * gap, drawerH, drawerD, 0.7);
+  const handleGeo = roundedGeo(8, 2.2, handleD, 0.45);
+  const hx = hw * 0.42;
   for (let i = 0; i < count; i++) {
     const y0 = legH + gap + i * (drawerH + gap);
     const y1 = y0 + drawerH;
     const ym = (y0 + y1) / 2;
-    const hx = hw * 0.42;
-    addPart(group, -hw + gap, hw - gap, y0, y1, frontZ, hd - handleD, drawer);
-    addPart(group, -hx - 4, -hx + 4, ym - 1.2, ym + 1.2, hd - handleD, hd, dark);
-    addPart(group, hx - 4, hx + 4, ym - 1.2, ym + 1.2, hd - handleD, hd, dark);
+    place(group, drawerGeo, -hw + gap, hw - gap, y0, y1, frontZ, hd - handleD, drawer);
+    place(group, handleGeo, -hx - 4, -hx + 4, ym - 1.1, ym + 1.1, hd - handleD, hd, handle);
+    place(group, handleGeo, hx - 4, hx + 4, ym - 1.1, ym + 1.1, hd - handleD, hd, handle);
   }
+  addRounded(group, -hw, hw, h - topT, h, -hd, hd - handleD, top, 1.0);
 }
 
 function buildNightstand(group: THREE.Group, w: number, d: number, h: number, color: string) {
   const [hw, hd] = [w / 2, d / 2];
-  const top = shade(color, 0.12);
-  const body = shade(color, -0.14);
-  const drawer = shade(color, 0.08);
-  const dark = shade(color, -0.42);
+  const top = createMaterial("wood", color, 0.1);
+  const body = createMaterial("wood", color, -0.2);
+  const drawer = createMaterial("wood", color, 0.06);
+  const dark = createMaterial("wood", color, -0.38);
+  const handle = createMaterial("metal", color, -0.5);
   const legH = 14;
   const topT = 2.5;
   const shelfT = 2.5;
   const wallT = 2.5;
   const cubbyTop = 30;
-  const drawerD = 2;
+  const drawerD = 2.2;
   const handleD = 2.5;
   const frontZ = hd - handleD - drawerD;
   const ym = (cubbyTop + h - topT) / 2;
 
   addLegs(group, hw, hd, 1.5, 4, legH, dark, handleD + 1.5);
-  addPart(group, -hw, hw, legH, legH + shelfT, -hd, hd - handleD, body);
-  addPart(group, -hw, -hw + wallT, legH + shelfT, cubbyTop, -hd, hd - handleD, body);
-  addPart(group, hw - wallT, hw, legH + shelfT, cubbyTop, -hd, hd - handleD, body);
-  addPart(group, -hw + wallT, hw - wallT, legH + shelfT, cubbyTop, -hd, -hd + 2, dark);
-  addPart(group, -hw, hw, cubbyTop, h - topT, -hd, frontZ, body);
-  addPart(group, -hw + 1.5, hw - 1.5, cubbyTop + 1.5, h - topT - 1.5, frontZ, hd - handleD, drawer);
-  addPart(group, -3, 3, ym - 1.25, ym + 1.25, hd - handleD, hd, dark);
-  addPart(group, -hw, hw, h - topT, h, -hd, hd - handleD, top);
+  addBox(group, -hw, hw, legH, legH + shelfT, -hd, hd - handleD, body);
+  const wallGeo = boxGeo(wallT, cubbyTop - (legH + shelfT), d - handleD, WOOD_TILE);
+  place(group, wallGeo, -hw, -hw + wallT, legH + shelfT, cubbyTop, -hd, hd - handleD, body);
+  place(group, wallGeo, hw - wallT, hw, legH + shelfT, cubbyTop, -hd, hd - handleD, body);
+  addBox(group, -hw + wallT, hw - wallT, legH + shelfT, cubbyTop, -hd, -hd + 2, dark);
+  addBox(group, -hw, hw, cubbyTop, h - topT, -hd, frontZ, dark);
+  addRounded(group, -hw + 1.5, hw - 1.5, cubbyTop + 1.5, h - topT - 1.5, frontZ, hd - handleD, drawer, 0.6);
+  addRounded(group, -3.5, 3.5, ym - 1.1, ym + 1.1, hd - handleD, hd, handle, 0.45);
+  addRounded(group, -hw, hw, h - topT, h, -hd, hd - handleD, top, 0.8);
 }
 
 export function buildFurniture(spec: FurnitureSpec, rotation: Placed["rotation"] = 0): THREE.Group {
@@ -264,7 +373,7 @@ export function buildFurniture(spec: FurnitureSpec, rotation: Placed["rotation"]
   else if (id === "etagere") buildShelf(group, w, d, h, color);
   else if (id === "commode") buildDresser(group, w, d, h, color);
   else if (id === "chevet") buildNightstand(group, w, d, h, color);
-  else addPart(group, -w / 2, w / 2, 0, h, -d / 2, d / 2, shade(color, 0));
+  else addBox(group, -w / 2, w / 2, 0, h, -d / 2, d / 2, createMaterial("wood", color, 0));
 
   // Sens horaire vu du dessus (x à droite, z vers le bas) : angle négatif autour de y.
   group.rotation.y = -THREE.MathUtils.degToRad(rotation);

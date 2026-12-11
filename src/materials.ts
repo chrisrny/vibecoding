@@ -154,7 +154,7 @@ export function createMaterial(kind: MaterialKind, hex: string, shadeFactor = 0,
   const map = getProceduralTexture(kind, tinted, repeatX, repeatY);
   return new THREE.MeshStandardMaterial({
     color: map ? "#ffffff" : tinted,
-    map,
+    ...(map ? { map } : {}),
     ...materialSettings(kind),
   });
 }
