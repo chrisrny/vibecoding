@@ -40,3 +40,29 @@ export function snap(box: Box, points: Point[], others: Box[]): { x: number; z: 
     z: snapAxis(box.z, box.depth, points.map((p) => p[1]), others.flatMap((o) => [o.z, o.z + o.depth])),
   };
 }
+
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.z < b.z + b.depth && b.z < a.z + a.depth;
+
+function inside(x: number, z: number, points: Point[]): boolean {
+  let result = false;
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length];
+    if (a[0] === b[0] && a[0] > x && Math.min(a[1], b[1]) <= z && z < Math.max(a[1], b[1])) result = !result;
+  });
+  return result;
+}
+
+// Aucun mur dans l'intérieur de l'emprise : elle est toute dans la pièce ou toute dehors, le centre tranche.
+// Les coins seuls ne suffisent pas : posé dans le creux d'un U, un meuble a ses 4 coins sur des murs.
+export function isValid(box: Box, points: Point[], others: Box[]): boolean {
+  const walls = points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    return { x: Math.min(a[0], b[0]), z: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), depth: Math.abs(b[1] - a[1]) };
+  });
+  return (
+    !walls.some((wall) => overlaps(box, wall)) &&
+    inside(box.x + box.width / 2, box.z + box.depth / 2, points) &&
+    !others.some((other) => overlaps(box, other))
+  );
+}
