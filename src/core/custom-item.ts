@@ -16,6 +16,7 @@ function reject(reason: string): never {
 }
 
 export function createCustomItem(input: CustomItemInput, existingCatalog: CatalogItem[]): CatalogItem {
+  if (typeof input.name !== "string") reject("nom invalide");
   const name = input.name.trim();
   if (!name) reject("nom vide");
   for (const [field, value] of [["largeur", input.width], ["profondeur", input.depth]] as const) {

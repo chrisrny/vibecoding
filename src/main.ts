@@ -2,8 +2,10 @@ import { formatEuros, totalCents } from "./core/budget";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./core/history";
 import { parseLayout, serializeLayout } from "./core/layout";
 import { MIN_PASSAGE_CM, tightPassages, wallDistances } from "./core/measure";
+import { createCustomItem, parseEuroToCents } from "./core/custom-item";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
 import { parsePlan, type Box, type Room } from "./core/plan";
+import { formatShoppingCsv, formatShoppingText } from "./core/shopping";
 import catalogData from "./catalog.json";
 import example from "./example.json";
 import { createScene, type ViewMode } from "./scene";
@@ -22,13 +24,30 @@ const viewModeButton = document.querySelector<HTMLButtonElement>("#view-mode")!;
 const measuresToggleButton = document.querySelector<HTMLButtonElement>("#measures-toggle")!;
 const budget = document.querySelector<HTMLElement>("#budget")!;
 const passagesBadge = document.querySelector<HTMLElement>("#passages")!;
+const placedList = document.querySelector<HTMLOListElement>("#placed-list")!;
+const customForm = document.querySelector<HTMLFormElement>("#custom-form")!;
+const shoppingCsvButton = document.querySelector<HTMLButtonElement>("#shopping-csv")!;
+const shoppingCopyButton = document.querySelector<HTMLButtonElement>("#shopping-copy")!;
 
 window.addEventListener("error", (event) => {
   message.textContent = `Erreur : ${event.message}`;
 });
 
-const catalog: CatalogItem[] = catalogData;
-for (const item of catalog) select.append(new Option(`${item.name} (${formatEuros(item.priceCents)})`, item.id));
+const catalog: CatalogItem[] = [...catalogData];
+const customItems = () => catalog.slice(catalogData.length);
+
+function download(content: string, type: string, name: string) {
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([content], { type })), download: name });
+  link.click();
+  // Révoquée plus tard : Safari peut lire l'URL après le clic.
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  message.textContent = `Téléchargement de ${name} lancé.`;
+}
+
+function refreshCatalog() {
+  select.replaceChildren(...catalog.map((item) => new Option(`${item.name} (${formatEuros(item.priceCents)})`, item.id)));
+}
+refreshCatalog();
 
 const scene = createScene(view);
 let room: Room = parsePlan(JSON.stringify(example));
@@ -71,6 +90,21 @@ function refresh() {
   undoButton.disabled = !canUndo(history);
   redoButton.disabled = !canRedo(history);
   budget.textContent = `Budget : ${formatEuros(totalCents(items, catalog))}`;
+  placedList.replaceChildren(...items.map((placed, index) => {
+    const item = catalogItem(placed);
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `placed-item${selected === index ? " selected" : ""}`;
+    button.setAttribute("aria-pressed", String(selected === index));
+    button.textContent = `${item.name} · ${item.width} × ${item.depth} × ${item.height} cm · ${formatEuros(item.priceCents)}`;
+    button.addEventListener("click", () => {
+      selected = index;
+      refresh();
+    });
+    row.append(button);
+    return row;
+  }));
 }
 
 function commitItems(nextItems: Placed[]) {
@@ -120,6 +154,39 @@ function remove() {
 }
 
 addButton.addEventListener("click", add);
+customForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = new FormData(customForm);
+  try {
+    const item = createCustomItem({
+      name: String(form.get("name")),
+      width: Number(form.get("width")),
+      depth: Number(form.get("depth")),
+      height: Number(form.get("height")),
+      priceCents: parseEuroToCents(String(form.get("price"))),
+      color: String(form.get("color")),
+    }, catalog);
+    catalog.push(item);
+    refreshCatalog();
+    select.value = item.id;
+    customForm.reset();
+    message.textContent = `Meuble personnalisé ajouté : ${item.name}.`;
+  } catch (err) {
+    message.textContent = (err as Error).message;
+  }
+});
+shoppingCsvButton.addEventListener("click", () => {
+  // Le BOM fait lire l'UTF-8 (accents) à Excel.
+  download(`\uFEFF${formatShoppingCsv(items, catalog, room.name)}`, "text/csv;charset=utf-8", "liste-de-courses.csv");
+});
+shoppingCopyButton.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(formatShoppingText(items, catalog, room.name));
+    message.textContent = "Liste de courses copiée dans le presse-papiers.";
+  } catch (err) {
+    message.textContent = `Copie impossible : ${(err as Error).message}`;
+  }
+});
 rotateButton.addEventListener("click", turn);
 removeButton.addEventListener("click", remove);
 viewModeButton.addEventListener("click", () => {
@@ -231,12 +298,14 @@ input.addEventListener("change", async () => {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    const next = parseLayout(await file.text(), catalog);
-    if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) {
+    const next = parseLayout(await file.text(), catalogData);
+    if ((items.length > 0 || customItems().length > 0) && !confirm("Remplacer l'aménagement actuel ? Les meubles placés et les meubles personnalisés seront remplacés par ceux du fichier.")) {
       message.textContent = "Ouverture annulée, aménagement conservé.";
       return;
     }
     ({ room, items } = next);
+    catalog.splice(catalogData.length, catalog.length - catalogData.length, ...next.customItems);
+    refreshCatalog();
     history = createHistory(cloneItems(items));
     selected = null;
     scene.showRoom(room);
@@ -250,12 +319,7 @@ input.addEventListener("change", async () => {
 });
 
 saveButton.addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(serializeLayout(room, items), null, 2)], { type: "application/json" });
-  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "amenagement.json" });
-  link.click();
-  // Révoquée plus tard : Safari peut lire l'URL après le clic.
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  message.textContent = "Téléchargement de amenagement.json lancé.";
+  download(JSON.stringify(serializeLayout(room, items, customItems()), null, 2), "application/json", "amenagement.json");
 });
 
 refresh();
