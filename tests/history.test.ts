@@ -38,7 +38,7 @@ describe("history", () => {
   it("drops the redo branch after a new push", () => {
     const history = pushHistory(undoHistory(pushHistory(pushHistory(createHistory("a"), "b"), "c")), "new");
 
-    expect(history).toEqual({ past: ["a"], present: "new", future: [], limit: 100 });
+    expect(history).toEqual({ past: ["a", "b"], present: "new", future: [], limit: 100 });
     expect(canRedo(history)).toBe(false);
   });
 });
