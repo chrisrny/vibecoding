@@ -4,25 +4,23 @@ import re
 import shlex
 import sys
 
-LECTEURS = {
-    "cat", "less", "more", "head", "tail", "grep", "source", ".",
-    "sed", "awk", "nl", "cut", "sort", "od", "xxd", "strings", "base64",
-}
-SHELLS = {"bash", "sh", "zsh"}
-ENV = re.compile(r"(^|/)\.env(\.[^/]+)?$")
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
+ENV = re.compile(r"(^|/)\.env([.*][^/]*)?$")
+GH_API = re.compile(r"/pulls/\d+/merge|/git/refs/")
 SHORT_FORCE = re.compile(r"-[a-zA-Z]*f[a-zA-Z]*")
 SHORT_DELETE = re.compile(r"-[a-zA-Z]*d[a-zA-Z]*")
 SHORT_COMMAND = re.compile(r"-[a-zA-Z]*c[a-zA-Z]*")
 
 
 def segments(command):
-    command = command.replace("\n", ";")
+    command = command.replace("\\\n", " ").replace("\n", ";")
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
+        lexer.commenters = ""
         tokens = list(lexer)
     except ValueError:
-        tokens = command.split()
+        tokens = re.findall(r"[;&|()]+|[^\s;&|()]+", command)
     segment = []
     for token in tokens:
         if token and set(token) <= set(";&|()\n"):
@@ -42,7 +40,10 @@ def apres(tokens, *mots):
 
 
 def git_push(tokens):
-    args = apres(tokens, "git")
+    debut = next((i for i, t in enumerate(tokens) if os.path.basename(t) == "git"), None)
+    if debut is None:
+        return None
+    args = tokens[debut + 1:]
     while args and args[0].startswith("-"):
         args = args[2:] if args[0] in ("-C", "-c") else args[1:]
     if args and args[0] == "push":
@@ -68,8 +69,8 @@ def motif(tokens):
         for arg in args:
             if arg.startswith(("--force", "+")) or SHORT_FORCE.fullmatch(arg):
                 return "push forcé interdit"
-            if arg == "--mirror":
-                return "push --mirror interdit (écrase et supprime des branches distantes)"
+            if arg in ("--mirror", "--all", "--prune"):
+                return f"push {arg} interdit (touche main ou supprime des branches distantes)"
             if arg == "--delete" or SHORT_DELETE.fullmatch(arg) or (len(arg) > 1 and arg.startswith(":")):
                 return "suppression de branche distante interdite"
         for arg in args:
@@ -77,10 +78,12 @@ def motif(tokens):
                 return "push direct vers main interdit, passe par une PR"
     if apres(tokens, "gh", "pr", "merge") is not None:
         return "pas de fusion en ligne de commande : fusionne par l'outil de PR, après la relecture décrite dans Workflow"
-    if os.path.basename(tokens[0]) in LECTEURS:
-        for arg in tokens[1:]:
-            if ENV.search(arg) and not arg.endswith(".env.example"):
-                return f"lecture de {arg} interdite (secrets)"
+    api = apres(tokens, "gh", "api")
+    if api is not None and any(GH_API.search(arg) for arg in api):
+        return "fusion ou suppression de branche par gh api interdite"
+    for arg in tokens:
+        if ENV.search(arg) and not arg.endswith(".env.example"):
+            return f"accès à {arg} interdit (secrets)"
     imbriquee = sous_commande(tokens)
     if imbriquee:
         return analyser(imbriquee)
