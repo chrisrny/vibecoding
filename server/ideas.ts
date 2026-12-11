@@ -33,15 +33,45 @@ function extractJson(text: string): unknown {
   return JSON.parse(text.slice(start, end + 1));
 }
 
+const isIntegerPair = (p: unknown) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger);
+
+async function readBody(req: AsyncIterable<Uint8Array>): Promise<string | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) return null;
+    chunks.push(chunk);
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return new TextDecoder().decode(all);
+}
+
 export function createIdeasServer(provider: Provider | undefined): Server {
-  return createServer(async (req, res) => {
+  const server: Server = createServer(async (req, res) => {
     if (req.method !== "POST" || req.url !== "/api/ideas") return send(res, 404, { error: "Route inconnue." });
-    if (!provider) return send(res, 503, { error: "IA non configurée" });
-    let raw = "";
-    for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > MAX_BODY) return send(res, 413, { error: "Requête trop grande." });
+    // Sans ces deux contrôles, une page tierce pourrait faire dépenser la clé (POST text/plain sans preflight, DNS rebinding).
+    const port = (server.address() as { port: number }).port;
+    const hosts = ["localhost:5173", "127.0.0.1:5173", `localhost:${port}`, `127.0.0.1:${port}`];
+    if (!hosts.includes(req.headers.host ?? "")) return send(res, 403, { error: "Hôte refusé." });
+    if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+      return send(res, 415, { error: "Content-Type application/json attendu." });
     }
+    if (!provider) return send(res, 503, { error: "IA non configurée" });
+    let raw: string | null;
+    try {
+      raw = await readBody(req);
+    } catch {
+      // Client parti en cours d'envoi : plus personne à qui répondre.
+      if (!res.headersSent) send(res, 400, { error: "Requête interrompue." });
+      return;
+    }
+    if (raw === null) return send(res, 413, { error: "Requête trop grande." });
     let input: any;
     try {
       input = JSON.parse(raw);
@@ -49,7 +79,11 @@ export function createIdeasServer(provider: Provider | undefined): Server {
       return send(res, 400, { error: "JSON invalide." });
     }
     const { room, catalog, request = "" } = input ?? {};
-    if (!Array.isArray(room?.points) || !Array.isArray(catalog) || typeof request !== "string") {
+    if (
+      !Array.isArray(room?.points) || !room.points.every(isIntegerPair) ||
+      !Array.isArray(catalog) || !catalog.every((c) => typeof c === "object" && c !== null) ||
+      typeof request !== "string"
+    ) {
       return send(res, 400, { error: "Requête invalide : room, catalog et request attendus." });
     }
     if (request.length > MAX_REQUEST) return send(res, 400, { error: `Demande trop longue (${MAX_REQUEST} caractères au plus).` });
@@ -58,10 +92,14 @@ export function createIdeasServer(provider: Provider | undefined): Server {
       if (!Array.isArray(items)) throw new Error("pas d'items");
       send(res, 200, { items });
     } catch (error) {
+      // Jamais le message ni le corps : ils peuvent citer la clé ou la réponse brute.
+      const { name, message } = error as Error;
+      console.error(`Idées : échec du fournisseur (${/^HTTP \d+$/.test(message) ? message : name})`);
       if ((error as Error).name === "TimeoutError") return send(res, 504, { error: "L'IA n'a pas répondu en 15 s." });
       send(res, 502, { error: "L'IA a échoué ou sa réponse est illisible." });
     }
   });
+  return server;
 }
 
 // Un seul appel par requête, aucune relance.

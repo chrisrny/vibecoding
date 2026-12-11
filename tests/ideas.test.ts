@@ -117,7 +117,7 @@ describe("serveur des idées", () => {
     let called = false;
     const port = await start(async () => { called = true; return reply; });
     const content = JSON.stringify(body);
-    const head = (host: string) => `POST /api/ideas HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: ${content.length}\r\nConnection: close\r\n\r\n${content}`;
+    const head = (host: string) => `POST /api/ideas HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: ${new TextEncoder().encode(content).length}\r\nConnection: close\r\n\r\n${content}`;
     expect(await raw(port, head("evil.example"))).toContain("403");
     expect(await raw(port, head("localhost:5173"))).toContain("200");
     expect(await raw(port, head(`localhost:${port}`))).toContain("200");
