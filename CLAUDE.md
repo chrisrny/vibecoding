@@ -1,0 +1,162 @@
+# Aménagement 3D
+
+## Contexte
+
+App web locale pour aménager une pièce de ma maison en 3D : je décris les murs dans un fichier JSON, je place, déplace et tourne des meubles à leurs vraies dimensions, et je vois le budget total. Pour moi, étudiant, dans le navigateur de mon MacBook. Pourquoi : aujourd'hui je mesure, je dessine sur papier et je déplace les meubles "dans ma tête" ; je veux tester une disposition avant de porter quoi que ce soit.
+
+- Piège principal : la géométrie. Unités, repère, rotation, contact contre chevauchement : tout est tranché dans "Règles métier" ci-dessous. Une règle absente se demande, elle ne s'invente pas.
+- Piège de l'étape IA : le modèle invente des meubles hors catalogue ou des positions impossibles. Sa réponse est une entrée non fiable : JSON validé, puis les mêmes contrôles que l'interface, puis un aperçu à confirmer.
+- Tout ce qui n'est pas écrit dans ce fichier n'est pas décidé : demander au lieu d'inventer.
+
+## Règles métier
+
+- Longueurs en centimètres entiers, partout (fichiers, logique, tests). Une unité three.js = 1 cm, aucune conversion.
+- Repère vu du dessus : `x` vers la droite, `z` vers le bas du plan, `y` vers le haut. Le sol est à `y = 0`.
+- Une pièce = un polygone fermé à angles droits (rectangle, L, U, T...), donné par ses sommets dans l'ordre (sens libre, premier sommet non répété à la fin), sur la face intérieure des murs. Au moins 4 sommets, coordonnées entières positives ou nulles, pas de mur en biais, pas de sommet répété, pas de sommets alignés consécutifs, pas de côtés qui se croisent.
+- Murs : épaisseur 10 cm vers l'extérieur (côté donné par l'aire signée du polygone), hauteur 250 cm. Chaque mur est une boîte prolongée de 10 cm à ses deux bouts pour fermer les coins. Constantes dans le code, pas de réglage.
+- Meuble du catalogue : `id`, `name`, `width` (selon `x` à rotation 0), `depth` (selon `z`), `height`, `priceCents`, `color` (`#RRGGBB`). Dimensions entières strictement positives, `height` au plus 250.
+- Meuble placé : `catalogId`, `x`, `z` (coin min `x`, min `z` de l'emprise au sol), `rotation` parmi 0, 90, 180, 270, sens horaire vu du dessus. À 90 et 270, largeur et profondeur s'échangent. Le même meuble du catalogue peut être placé plusieurs fois.
+- Aimantation pendant le glisser : un bord du meuble à moins de 5 cm d'un mur ou d'un bord d'un autre meuble s'y colle (contact exact) ; sinon le coin est arrondi au multiple de 5 cm le plus proche.
+- Rotation : de 90 degrés autour du centre de l'emprise. Le nouveau coin est décalé du demi-écart entre largeur et profondeur, tronqué vers zéro (`Math.trunc`), sans réaimantation : les valeurs restent entières et 4 rotations ramènent exactement au départ.
+- Une position est valide si les 4 coins de l'emprise sont dans la pièce ou sur un mur, si aucun mur ne traverse l'intérieur de l'emprise, et si elle ne chevauche aucun autre meuble. Le contact (bord contre mur, bord contre bord) est permis ; un chevauchement d'1 cm est refusé.
+- Ajout d'un meuble : à rotation 0, au premier emplacement valide en parcourant la grille de 5 cm sur la boîte englobante de la pièce (`z` croissant puis `x` croissant). Aucun emplacement : message, rien n'est ajouté.
+- Déplacement ou rotation refusé : le meuble reste à sa dernière position valide.
+- Budget : somme des `priceCents` des meubles placés, en centimes entiers ; les prix viennent toujours du catalogue, jamais du fichier. Affichage en euros seulement à l'écran (`249,00 €`).
+- Un seul format de fichier, pour le plan comme pour la sauvegarde : `{"version": 1, "room": {"name": "...", "points": [[x, z], ...]}, "items": [{"catalogId": "...", "x": 0, "z": 0, "rotation": 0}]}`, `items` facultatif (vide par défaut). Le chargement est tout ou rien : JSON invalide, version inconnue, `catalogId` inconnu, meuble hors de la pièce ou en chevauchement, et rien n'est remplacé. "À l'identique" = JSON égal en profondeur, meubles dans l'ordre d'ajout.
+- Interface : un bouton "Ouvrir" (`<input type="file" accept=".json">`), un bouton "Sauvegarder" (téléchargement de `amenagement.json`), un `confirm()` avant qu'"Ouvrir" remplace un aménagement qui contient des meubles. Clic sur un meuble : sélection (raycaster) ; glisser : déplacement sur le plan `y = 0`, contrôles de caméra coupés pendant le geste ; clic dans le vide : désélection ; `R` ou bouton "Tourner", `Suppr` ou bouton "Supprimer".
+- Messages : une seule zone `#message` (`role="alert"`, remplie par `textContent`), remplacée à chaque message, avec la cause précise ("Plan refusé : mur en biais entre (0, 0) et (10, 5)").
+
+## Fonctionnalités du MVP
+
+1. Ouvrir un plan JSON : la pièce s'affiche en 3D (sol et murs), caméra orbitale ; un plan invalide affiche un message sans rien casser.
+2. Ajouter un meuble du catalogue, le déplacer au sol avec aimantation, le tourner de 90 degrés, le supprimer ; les positions invalides sont refusées.
+3. Sauvegarder l'aménagement dans un fichier JSON et le recharger à l'identique.
+4. Voir le budget total des meubles placés.
+
+## Non-objectifs
+
+Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'on le demande.
+
+- Pas de comptes utilisateurs, pas de connexion, pas de serveur distant, pas de déploiement en ligne.
+- Aucun service payant requis : tout le MVP (étapes 1 à 3) marche sans clé d'API ni réseau. L'IA (étape 4) reste optionnelle et coupable.
+- Pas de télémétrie, pas de base de données : des fichiers JSON locaux.
+- Pas de framework d'interface (React, Vue...) : une page, TypeScript, DOM et three.js.
+- Pas de configuration pour une valeur qui ne change jamais, pas d'abstraction "pour plus tard".
+- Pas de reconnaissance automatique d'un plan (image, PDF) ; l'image du plan en calque est une extension.
+- Pas de murs en biais ou courbes, pas de plusieurs pièces ni d'étages, pas de portes ni de fenêtres dans le MVP.
+- Pas de nom, logo, image ni modèle 3D d'une enseigne réelle, pas de prix réels, pas de lien d'achat ni d'aspiration de catalogue. Meubles en volumes simples ; un modèle 3D seulement sous licence libre vérifiée, source citée.
+- Pas de rendu réaliste (textures, ombres travaillées) ni d'export image ou vidéo.
+- Pas de version mobile ni tactile : navigateur de bureau seulement.
+- L'IA ne génère pas d'image, n'invente pas de meuble et n'applique rien sans confirmation.
+
+## Contraintes techniques
+
+- App : TypeScript, Vite, three.js (addons de three.js seulement), Node 24.
+- Tests : Vitest pour la logique ; `unittest` (Python 3.15, bibliothèque standard) pour le hook.
+- Dépendances validées le 11/12 : `three` (MIT), `@types/three` (MIT), `vite` (MIT), `typescript` (Apache-2.0), `vitest` (MIT). Toute autre se demande avant, avec sa licence. L'étape 4 utilise `fetch` natif, pas de SDK.
+- Arborescence : logique pure dans `src/core/` (n'importe ni three.js ni le DOM, c'est elle qu'on teste) ; rendu et interface dans `src/` ; catalogue dans `src/catalog.json` ; serveur local de l'étape 4 dans `server/` ; tests dans `tests/` (`*.test.ts` et `test_*.py`) ; données fictives dans `tests/fixtures/`. Un fichier par responsabilité, pas plus.
+- Données : le plan de ma vraie maison vit hors du dépôt. Le dépôt ne contient que des plans et des prix fictifs.
+- Lancer l'app : `npm run dev`, puis ouvrir http://localhost:5173.
+- Lancer les tests : `npm test` (lance `tsc --noEmit`, puis `vitest run`, puis `python3 -m unittest discover -s tests`, enchaînés par `&&` pour que tout échec remonte), doit passer avant toute PR. Tant que `package.json` n'existe pas (avant l'étape 1) : `python3 -m unittest discover -s tests`.
+
+## Style
+
+- Noms dans le code en anglais ; commentaires, messages et docs en français.
+- Typographie : pas d'emoji, pas de tiret long, guillemets droits dans le code.
+- Commentaire seulement pour un pourquoi non évident.
+- Erreurs : jamais d'échec silencieux. Dans la page, un message visible et clair (pas seulement la console) ; en ligne de commande, un message et un code de sortie non nul.
+- Montants en centimes entiers, longueurs en centimètres entiers, aléatoire avec graine fixée dans les tests.
+
+## Workflow
+
+- Branche `main` protégée : jamais de commit ni de push direct. Une branche par changement (`feature/...`, `fix/...`, `docs/...`).
+- Mode plan avant tout changement de structure ou toute nouvelle étape : le plan liste les fichiers, les tests et l'ordre de travail.
+- Pour chaque changement : un test qui échoue d'abord (montrer la sortie), puis le code minimal, puis la suite complète.
+- Commits au format Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), messages en français.
+- `git add` et `git commit` dans deux commandes séparées, avec des chemins explicites.
+- Beaucoup de petits commits : un par comportement qui passe (test rouge, puis code), pas un gros commit de fin d'étape.
+- Une PR par étape de la roadmap (ou par moitié d'étape si le diff dépasse 400 lignes hors `package-lock.json` : logique pure d'abord, interface ensuite).
+- Fusion dans `main` (exception décidée par l'humain le 11/12) : l'agent fusionne lui-même sa PR, seulement après `npm test` vert, l'agent `relecteur` lancé et ses points BLOQUANT et À CORRIGER traités, et sa propre relecture du diff complet. Fusion par l'outil de PR, jamais par `gh pr merge` (le hook le bloque).
+- Priorités : 1. des tests rouges sur `main` se réparent avant tout ; 2. l'étape en cours de la roadmap ; 3. le reste.
+
+## Preuves
+
+- "Ça marche" ne compte pas sans la commande lancée et sa sortie exacte.
+- Un test neuf se montre rouge puis vert. Un test qui ne peut pas échouer ne compte pas.
+- Le rendu 3D ne se teste pas automatiquement : il se vérifie par la démonstration écrite dans le "Fait quand", faite par l'humain.
+- Le "Fait quand" d'une étape est vérifié par l'humain, pas seulement annoncé par l'agent.
+- Message d'erreur : coller la sortie réelle (anonymisée), pas un résumé.
+
+## Outils : quand les utiliser
+
+- Après toute modification de code, avant la PR : lancer l'agent `relecteur` et traiter ses remarques BLOQUANT et À CORRIGER (ou justifier le refus).
+- Pour démarrer une étape de la roadmap : utiliser le skill `nouvelle-etape`.
+- Hook en place : `.claude/hooks/garde-git.py` (PreToolUse sur Bash) bloque le push vers `main`, le push forcé, `gh pr merge` et la lecture d'un `.env`. Testé par `tests/test_garde_git.py`.
+- Une consigne donnée deux fois dans la conversation est écrite ici, section Décisions, avec sa date et son origine.
+
+## Garde-fous
+
+- Ne jamais lire, afficher ni commiter de fichier `.env` ou de secret (`.env.example` sans valeur est permis).
+- La clé d'API ne quitte jamais le serveur local : pas dans le navigateur, pas dans le bundle (aucune variable `VITE_` pour elle), pas dans les logs.
+- Le prompt envoyé à l'IA ne contient que les dimensions de la pièce, le catalogue et la demande tapée ; aucune donnée personnelle.
+- Coût de l'IA : un appel par clic sur "Idées", jamais automatique ni en boucle, réponse bornée en longueur, aucun appel réel dans les tests.
+- Ne jamais lancer `git push --force`, ni pousser directement sur `main`, ni fusionner une PR sans la relecture décrite dans Workflow, ni supprimer une branche distante.
+- Ne jamais utiliser le mode qui saute les permissions.
+- Demander avant d'installer une dépendance ou de lancer une commande qui écrit hors du dépôt.
+- Pas de données personnelles réelles dans les exemples, les tests, les prompts ni les logs collés (nom, email, adresse, chemin `/Users/<prenom>`).
+- Une action destructive (suppression, écrasement de fichier) passe par un aperçu et une confirmation.
+- Une session par étape ; `/clear` entre deux tâches sans rapport.
+
+## Roadmap
+
+### Étape 0 : garde-fous
+- Objectif : le circuit qualité existe avant la première ligne de code.
+- Livrables : `.claude/` (agent `relecteur`, skill `nouvelle-etape`, hook `garde-git`), `tests/test_garde_git.py`, `main` protégée sur GitHub.
+- Fait quand : `python3 -m unittest discover -s tests` passe, et `echo '{"tool_input": {"command": "git push origin main"}}' | python3 .claude/hooks/garde-git.py; echo $?` affiche le refus puis `2`.
+
+### Étape 1 : la pièce en 3D
+- Objectif : ouvrir un plan JSON et voir la pièce.
+- Livrables : `package.json` (scripts `dev` et `test`), `tsconfig.json`, `index.html`, `src/core/plan.ts` (lecture et validation du fichier), `src/scene.ts`, `src/main.ts`, `src/example.json` (pièce en L fictive chargée au démarrage), bouton "Ouvrir", zone `#message`, `tests/plan.test.ts`, `tests/fixtures/`.
+- Fait quand : `npm test` passe, dont : rectangle, L et U acceptés, dans les deux sens de parcours ; mur en biais, moins de 4 sommets, sommet répété, sommets alignés, côtés qui se croisent, coordonnée négative ou non entière et JSON invalide refusés avec un message. Démo : `npm run dev` montre la pièce d'exemple (sol et murs aux coins fermés), la caméra tourne et zoome ; "Ouvrir" sur `tests/fixtures/` charge un rectangle ; un fichier invalide affiche le message et garde la pièce précédente.
+
+### Étape 2 : les meubles
+- Objectif : placer, déplacer, tourner et supprimer des meubles sans chevauchement.
+- Livrables : `src/catalog.json` (une dizaine de meubles fictifs, dont un à 199,00 €, un à 49,99 € et un à 25,00 €), `src/core/placement.ts` (aimantation, rotation, validité, premier emplacement libre), `tests/placement.test.ts`, interface de sélection, de glisser, de rotation et de suppression. Deux PR si besoin : logique pure, puis interface.
+- Fait quand : `npm test` passe, dont : loin de tout bord, 12 s'aimante à 10 et 13 à 15 ; un bord à 3 cm d'un mur en x = 347 se colle à 347 ; un bord à 3 cm d'un autre meuble s'y colle ; un 200 x 90 en (100, 100) tourné devient 90 x 200 en (155, 45) ; un 75 x 40 tourné 4 fois revient à sa position de départ ; contact bord à bord accepté ; chevauchement d'1 cm refusé ; sortie d'1 cm refusée ; meuble à cheval sur le creux du L refusé ; pièce pleine : aucun emplacement. Démo : ajouter un lit et une armoire, glisser l'armoire contre le lit (elle s'y colle) puis dessus (refusé, elle reste à sa dernière position valide), tourner, supprimer.
+
+### Étape 3 : sauvegarde et budget
+- Objectif : garder un aménagement et connaître son prix.
+- Livrables : `src/core/layout.ts` (sérialisation et chargement), `src/core/budget.ts`, `tests/layout.test.ts`, `tests/budget.test.ts`, boutons "Sauvegarder" et "Ouvrir".
+- Fait quand : `npm test` passe, dont : sauvegarder puis recharger redonne le même état ; un fichier avec un `catalogId` inconnu ou un chevauchement est refusé sans rien changer ; meubles à 19900, 4999 et 1 centimes donnent 24900 ; un prix écrit dans le fichier est ignoré au profit du catalogue. Démo : le budget affiche 273,99 € après l'ajout des meubles à 199,00 €, 49,99 € et 25,00 €, et un fichier sauvegardé se rouvre à l'identique après rechargement de la page.
+
+### Étape 4 (optionnelle) : idées d'aménagement par IA
+- Objectif : un bouton "Idées" propose une disposition, montrée en aperçu, appliquée seulement sur confirmation.
+- Fournisseur : API Messages d'Anthropic, clé personnelle payante de l'humain, appelée en `fetch` natif ; modèle le moins cher qui suffit, identifiant exact vérifié dans la documentation au début de l'étape. À faire valider par l'encadrant (le sujet exclut la dépendance à un service payant : le MVP n'en dépend pas).
+- Livrables : `server/ideas.ts` (serveur `node:http` sur le port 8787, `POST /api/ideas` reçoit `{room, catalog, request}` et renvoie `{items: [...]}` ; clé `AI_API_KEY` lue dans `.env` par `process.loadEnvFile()` ; délai maximal 15 s, message visible au-delà), script `npm run server`, proxy `/api` dans la config Vite, `src/core/proposal.ts` (validation de la réponse), un fournisseur réel et un faux fournisseur pour les tests, `.env.example` sans valeur, `tests/proposal.test.ts`, champ texte facultatif à côté du bouton "Idées".
+- Fait quand : `npm test` passe sans clé ni réseau, avec le faux fournisseur : JSON invalide refusé, meuble hors catalogue refusé, collision ou sortie de pièce refusée, proposition valide acceptée. Démo : sans `.env` ou sans serveur, le bouton affiche "IA non configurée" et le reste marche ; avec une clé, la proposition (un aménagement complet) s'affiche en aperçu semi-transparent, "Appliquer" remplace l'aménagement, "Annuler" rend l'état d'avant.
+
+## Extensions (hors MVP, ne pas proposer sans demande)
+
+Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm, arc d'ouverture des portes et tiroirs, "est-ce que ça passe par la porte ?", image du plan en calque avec calibrage d'échelle, variantes comparées, annuler et rétablir, mes meubles existants à leurs dimensions, liste de courses exportable, éclairage selon l'heure, thèmes de matériaux proposés par l'IA, mode "critique mon aménagement".
+
+## Où on en est
+
+- Étape en cours : 0 (garde-fous écrits, pas encore fusionnés). Cadrage de l'app écrit et relu sur `docs/cadrage`.
+- Reste : commiter le cadrage, ouvrir la PR, faire valider l'étape IA par l'encadrant. Ensuite, branche `fix/garde-git` : le hook laisse passer `sed` ou `awk` sur `.env`, `git push origin --delete`, `git push origin +branche` et `--mirror`.
+
+## Décisions prises en route
+
+- 11/12 : dépôt public, `main` protégée (PR obligatoire, admin compris, pas de push forcé). Origine : contraintes du sujet.
+- 11/12 : Python stdlib et `unittest` pour le hook, pas de pytest. Origine : pytest absent, aucune dépendance à installer.
+- 11/12 : écarté l'idée d'analyser les transcriptions de session : elles contiennent des enregistrements d'identifiants. Origine : inspection du format, risque sur un dépôt public.
+- 11/12 : `git add` et `git commit` séparés. Origine : un hook local refuse une commande commit qui cite le nom de ce fichier.
+- 11/12 : app choisie, l'aménagement 3D. La stack passe de Python stdlib à TypeScript, Vite, three.js et Vitest ; Python reste pour le hook. Origine : une app 3D dans le navigateur ne se fait pas en Python stdlib.
+- 11/12 : l'IA est la dernière étape, optionnelle, derrière un serveur local qui garde la clé. Origine : le sujet interdit de dépendre d'un service payant.
+- 11/12 : catalogue maison fictif en volumes simples. Origine : droits sur les noms, images et modèles des enseignes.
+- 11/12 : aimantation aux murs et aux meubles proches, grille de 5 cm sinon ; rotation autour du centre tronquée en entiers. Origine : relecture du cadrage, un mur réel en x = 347 était intouchable avec une grille seule, et un 75 x 40 dérivait de 5 cm après deux rotations.
+- 11/12 : glisser à la souris gardé dans le MVP malgré le risque sur le temps ; pièces à angles droits de toute forme. Origine : choix de l'humain après la relecture.
+- 11/12 : un seul format de fichier pour le plan et la sauvegarde. Origine : relecture, l'étape 1 ouvrait un plan sans format défini.
+- 11/12 : une PR par étape et beaucoup de petits commits, au lieu de PR de moins de 200 lignes. Origine : consigne de l'humain, et la limite sautait dès l'étape 1.
+- 11/12 : pas de CI. Origine : bonus facultatif du sujet, écarté par l'humain.
+- 11/12 : IA par l'API d'Anthropic avec clé payante personnelle, à faire valider par l'encadrant. Origine : choix de l'humain.
+- 11/12 : l'agent commite, relit et fusionne lui-même ses PR, au lieu de l'humain. Origine : consigne de l'humain pendant le cadrage, à titre exceptionnel. Le "Fait quand" reste vérifié par l'humain.
