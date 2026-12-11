@@ -1,10 +1,14 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import type { PassageAlert, WallDistance } from "./core/measure";
 import type { Placed } from "./core/placement";
 import { WALL_HEIGHT, wallBoxes, type Box, type Room } from "./core/plan";
 import { buildFurniture } from "./furniture";
 import { createMaterial } from "./materials";
+import { buildMeasuresGroup, disposeMeasuresGroup } from "./measures";
+
+export type ViewMode = "3d" | "2d";
 
 const WALL_TILE = 160;
 const PARQUET_TILE = 120;
@@ -58,29 +62,62 @@ export function createScene(container: HTMLElement) {
   controls.maxPolarAngle = Math.PI / 2;
   controls.minDistance = 50;
 
+  // up réglé avant OrbitControls pour que le repère interne d'orbite aligne +x à droite et +z vers le bas.
+  const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 10, WALL_HEIGHT + 1500);
+  orthoCamera.up.set(0, 0, -1);
+  const controls2d = new OrbitControls(orthoCamera, renderer.domElement);
+  controls2d.enableRotate = false;
+  controls2d.screenSpacePanning = true;
+  controls2d.minZoom = 0.25;
+  controls2d.maxZoom = 8;
+  controls2d.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+  controls2d.enabled = false;
+
+  let viewMode: ViewMode = "3d";
+  let controlsEnabled = true;
+  let orthoHalfHeight = 300;
+  const activeCamera = (): THREE.Camera => (viewMode === "2d" ? orthoCamera : camera);
+
+  function syncControls() {
+    controls.enabled = controlsEnabled && viewMode === "3d";
+    controls2d.enabled = controlsEnabled && viewMode === "2d";
+  }
+
   // ShapeGeometry génère des UV en centimètres : répétition inverse de la taille de dalle.
   const floorMaterial = createMaterial("parquet", "#a68056", 0, 1 / PARQUET_TILE, 1 / PARQUET_TILE);
   const wallMaterial = createMaterial("plaster", "#d7d3ca", 0, 1, 1);
   let roomGroup = new THREE.Group();
   let itemGroups: THREE.Group[] = [];
+  let measuresGroup = new THREE.Group();
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   function aim(event: PointerEvent) {
     const rect = renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
+    raycaster.setFromCamera(ndc, activeCamera());
+  }
+
+  function updateOrthoFrustum() {
+    const aspect = container.clientWidth / (container.clientHeight || 1);
+    orthoCamera.left = -orthoHalfHeight * aspect;
+    orthoCamera.right = orthoHalfHeight * aspect;
+    orthoCamera.top = orthoHalfHeight;
+    orthoCamera.bottom = -orthoHalfHeight;
+    orthoCamera.updateProjectionMatrix();
   }
 
   function resize() {
     const { clientWidth, clientHeight } = container;
+    if (clientWidth === 0 || clientHeight === 0) return;
     renderer.setSize(clientWidth, clientHeight);
     camera.aspect = clientWidth / clientHeight;
     camera.updateProjectionMatrix();
+    updateOrthoFrustum();
   }
   resize();
   new ResizeObserver(resize).observe(container);
-  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  renderer.setAnimationLoop(() => renderer.render(scene, activeCamera()));
 
   function fitShadow(object: THREE.Object3D) {
     const box = new THREE.Box3().setFromObject(object);
@@ -114,10 +151,37 @@ export function createScene(container: HTMLElement) {
     controls.update();
   }
 
+  function frame2d(object: THREE.Object3D) {
+    const box = new THREE.Box3().setFromObject(object);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const aspect = container.clientWidth / (container.clientHeight || 1);
+    orthoHalfHeight = Math.max(size.z / 2, size.x / (2 * aspect)) * 1.15;
+    orthoCamera.zoom = 1;
+    orthoCamera.position.set(center.x, WALL_HEIGHT + 500, center.z);
+    orthoCamera.near = 10;
+    orthoCamera.far = WALL_HEIGHT + 1500;
+    updateOrthoFrustum();
+    controls2d.target.set(center.x, 0, center.z);
+    controls2d.update();
+  }
+
   return {
     canvas: renderer.domElement,
     setControls(enabled: boolean) {
-      controls.enabled = enabled;
+      controlsEnabled = enabled;
+      syncControls();
+    },
+    setViewMode(mode: ViewMode) {
+      viewMode = mode;
+      if (mode === "2d" && roomGroup.children.length > 0) frame2d(roomGroup);
+      syncControls();
+    },
+    showMeasures(distances: WallDistance[], passages: PassageAlert[]) {
+      scene.remove(measuresGroup);
+      disposeMeasuresGroup(measuresGroup);
+      measuresGroup = buildMeasuresGroup(distances, passages);
+      scene.add(measuresGroup);
     },
     showItems(list: { catalogId: string; box: Box; height: number; color: string; rotation: Placed["rotation"] }[], selected: number | null) {
       for (const group of itemGroups) {
@@ -189,6 +253,7 @@ export function createScene(container: HTMLElement) {
       scene.add(roomGroup);
       fitShadow(roomGroup);
       frame(roomGroup);
+      frame2d(roomGroup);
     },
   };
 }

@@ -6,15 +6,17 @@
     <link rel="icon" href="/assets/icon.svg" />
     <style>
       body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: system-ui, sans-serif; }
-      header { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-bottom: 1px solid #ccc; }
+      header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 8px 16px; border-bottom: 1px solid #ccc; }
       label { position: relative; padding: 6px 14px; border: 1px solid #888; border-radius: 6px; cursor: pointer; }
       label:hover { background: #eee; }
       label:focus-within { outline: 2px solid #06c; }
       #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
       select, button { font: inherit; padding: 6px 10px; }
       button:disabled { opacity: 0.5; }
-      #message, #budget { margin: 0; }
-      #budget { font-weight: 600; white-space: nowrap; }
+      #message, #budget, #passages { margin: 0; }
+      #budget, #passages { font-weight: 600; white-space: nowrap; }
+      #passages { color: #166534; }
+      #passages.alert { color: #991b1b; }
       #view { flex: 1; min-height: 0; overflow: hidden; }
       canvas { display: block; }
     </style>
@@ -27,9 +29,12 @@
       <button id="add" type="button">Ajouter</button>
       <button id="rotate" type="button" disabled>Tourner</button>
       <button id="remove" type="button" disabled>Supprimer</button>
+      <button id="view-mode" type="button">Vue 2D</button>
+      <button id="measures-toggle" type="button">Masquer cotes</button>
       <button id="undo" type="button" disabled>Annuler</button>
       <button id="redo" type="button" disabled>Rétablir</button>
       <p id="budget"></p>
+      <p id="passages"></p>
       <p id="message" role="alert"></p>
     </header>
     <main id="view"></main>

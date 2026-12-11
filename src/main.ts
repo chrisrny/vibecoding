@@ -1,11 +1,12 @@
 import { formatEuros, totalCents } from "./core/budget";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./core/history";
 import { parseLayout, serializeLayout } from "./core/layout";
+import { MIN_PASSAGE_CM, tightPassages, wallDistances } from "./core/measure";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
 import { parsePlan, type Box, type Room } from "./core/plan";
 import catalogData from "./catalog.json";
 import example from "./example.json";
-import { createScene } from "./scene";
+import { createScene, type ViewMode } from "./scene";
 
 const view = document.querySelector<HTMLElement>("#view")!;
 const input = document.querySelector<HTMLInputElement>("#file")!;
@@ -17,7 +18,10 @@ const removeButton = document.querySelector<HTMLButtonElement>("#remove")!;
 const undoButton = document.querySelector<HTMLButtonElement>("#undo")!;
 const redoButton = document.querySelector<HTMLButtonElement>("#redo")!;
 const saveButton = document.querySelector<HTMLButtonElement>("#save")!;
+const viewModeButton = document.querySelector<HTMLButtonElement>("#view-mode")!;
+const measuresToggleButton = document.querySelector<HTMLButtonElement>("#measures-toggle")!;
 const budget = document.querySelector<HTMLElement>("#budget")!;
+const passagesBadge = document.querySelector<HTMLElement>("#passages")!;
 
 window.addEventListener("error", (event) => {
   message.textContent = `Erreur : ${event.message}`;
@@ -32,6 +36,8 @@ let items: Placed[] = [];
 const cloneItems = (placedItems: Placed[]) => placedItems.map((placed) => ({ ...placed }));
 let history = createHistory(cloneItems(items));
 let selected: number | null = null;
+let viewMode: ViewMode = "3d";
+let showMeasures = true;
 scene.showRoom(room);
 
 const catalogItem = (placed: Placed) => catalog.find((c) => c.id === placed.catalogId)!;
@@ -39,13 +45,28 @@ const boxes = (except: number | null = null): Box[] =>
   items.flatMap((placed, i) => (i === except ? [] : [footprint(catalogItem(placed), placed)]));
 
 function refresh() {
+  const allBoxes = boxes();
   scene.showItems(
-    items.map((placed) => {
+    items.map((placed, i) => {
       const item = catalogItem(placed);
-      return { catalogId: placed.catalogId, box: footprint(item, placed), height: item.height, color: item.color, rotation: placed.rotation };
+      return { catalogId: placed.catalogId, box: allBoxes[i], height: item.height, color: item.color, rotation: placed.rotation };
     }),
     selected,
   );
+  const passages = tightPassages(allBoxes, room.points);
+  const alerted = new Set(passages.map((p) => `${p.from}|${p.to}`));
+  const distances = selected === null ? [] : wallDistances(allBoxes[selected], room.points).filter((d) => !alerted.has(`${d.from}|${d.to}`));
+  scene.showMeasures(showMeasures ? distances : [], showMeasures ? passages : []);
+  if (items.length === 0) {
+    passagesBadge.textContent = "";
+    passagesBadge.classList.remove("alert");
+  } else if (passages.length === 0) {
+    passagesBadge.textContent = "Passages : OK";
+    passagesBadge.classList.remove("alert");
+  } else {
+    passagesBadge.textContent = `${passages.length} passage${passages.length > 1 ? "s" : ""} < ${MIN_PASSAGE_CM} cm`;
+    passagesBadge.classList.add("alert");
+  }
   rotateButton.disabled = removeButton.disabled = selected === null;
   undoButton.disabled = !canUndo(history);
   redoButton.disabled = !canRedo(history);
@@ -101,6 +122,16 @@ function remove() {
 addButton.addEventListener("click", add);
 rotateButton.addEventListener("click", turn);
 removeButton.addEventListener("click", remove);
+viewModeButton.addEventListener("click", () => {
+  viewMode = viewMode === "3d" ? "2d" : "3d";
+  scene.setViewMode(viewMode);
+  viewModeButton.textContent = viewMode === "3d" ? "Vue 2D" : "Vue 3D";
+});
+measuresToggleButton.addEventListener("click", () => {
+  showMeasures = !showMeasures;
+  measuresToggleButton.textContent = showMeasures ? "Masquer cotes" : "Afficher cotes";
+  refresh();
+});
 undoButton.addEventListener("click", undo);
 redoButton.addEventListener("click", redo);
 
