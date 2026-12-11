@@ -1,0 +1,100 @@
+import { describe, expect, test } from "vitest";
+import { parseLayout, serializeLayout } from "../src/core/layout";
+import type { CatalogItem, Placed } from "../src/core/placement";
+import type { Room } from "../src/core/plan";
+
+const entry = (id: string, width: number, depth: number, priceCents = 100): CatalogItem =>
+  ({ id, name: id, width, depth, height: 80, priceCents, color: "#888888" });
+const catalog = [entry("a", 100, 50), entry("b", 60, 40)];
+const room: Room = { name: "Pièce en L", points: [[0, 0], [500, 0], [500, 300], [250, 300], [250, 450], [0, 450]] };
+const items: Placed[] = [
+  { catalogId: "a", x: 0, z: 0, rotation: 0 },
+  { catalogId: "b", x: 100, z: 0, rotation: 90 },
+  { catalogId: "a", x: 200, z: 100, rotation: 270 },
+  { catalogId: "a", x: 0, z: 100, rotation: 0 },
+];
+const file = (extra: object, points = room.points) => JSON.stringify({ version: 1, room: { name: "T", points }, ...extra });
+const load = (extra: object) => () => parseLayout(file(extra), catalog);
+
+describe("serializeLayout", () => {
+  test("forme normalisée : items toujours présent, ordre gardé", () => {
+    expect(serializeLayout(room, items)).toEqual({ version: 1, room, items });
+    expect(serializeLayout(room, []).items).toEqual([]);
+  });
+
+  test("aucun champ en plus", () => {
+    const extra = { ...items[0], priceCents: 1 } as Placed;
+    const saved = serializeLayout({ ...room, color: "red" } as Room, [extra]);
+    expect(Object.keys(saved.room)).toEqual(["name", "points"]);
+    expect(Object.keys(saved.items[0])).toEqual(["catalogId", "x", "z", "rotation"]);
+  });
+});
+
+describe("parseLayout", () => {
+  test("sauvegarder puis recharger redonne le même état", () => {
+    const saved = serializeLayout(room, items);
+    const loaded = parseLayout(JSON.stringify(saved), catalog);
+    expect(loaded).toEqual({ room, items });
+    expect(serializeLayout(loaded.room, loaded.items)).toEqual(saved);
+  });
+
+  test("items absent : aucun meuble", () => {
+    expect(parseLayout(file({}), catalog).items).toEqual([]);
+  });
+
+  test("champs inconnus ignorés, prix du fichier compris", () => {
+    const loaded = parseLayout(file({ foo: 1, items: [{ catalogId: "a", x: 0, z: 0, rotation: 0, priceCents: 1, bar: true }] }), catalog);
+    expect(loaded.items).toEqual([{ catalogId: "a", x: 0, z: 0, rotation: 0 }]);
+  });
+
+  test("les erreurs du plan remontent telles quelles", () => {
+    expect(() => parseLayout("{", catalog)).toThrow("Plan refusé : JSON invalide");
+  });
+
+  test("items pas un tableau : refusé", () => {
+    expect(load({ items: {} })).toThrow("Plan refusé : meubles invalides, un tableau est attendu");
+  });
+
+  test("meuble pas un objet : refusé", () => {
+    expect(load({ items: [null] })).toThrow("Plan refusé : meuble 1, objet attendu");
+  });
+
+  test("catalogId inconnu : refusé", () => {
+    expect(load({ items: [{ catalogId: "xyz", x: 0, z: 0, rotation: 0 }] })).toThrow(
+      'Plan refusé : meuble 1, catalogId inconnu ("xyz")',
+    );
+  });
+
+  test("x non entier : refusé", () => {
+    expect(load({ items: [{ catalogId: "a", x: 0.5, z: 0, rotation: 0 }] })).toThrow(
+      "Plan refusé : meuble 1, x invalide (0.5), entier attendu",
+    );
+    expect(load({ items: [{ catalogId: "a", x: 0, z: "1", rotation: 0 }] })).toThrow(
+      'Plan refusé : meuble 1, z invalide ("1"), entier attendu',
+    );
+  });
+
+  test("rotation invalide : refusée", () => {
+    expect(load({ items: [{ catalogId: "a", x: 0, z: 0, rotation: 0 }, { catalogId: "a", x: 0, z: 100, rotation: 45 }] })).toThrow(
+      "Plan refusé : meuble 2, rotation invalide (45)",
+    );
+  });
+
+  test("hors de la pièce : refusé", () => {
+    expect(load({ items: [{ catalogId: "a", x: 450, z: 0, rotation: 0 }] })).toThrow(
+      "Plan refusé : meuble 1, hors de la pièce",
+    );
+    expect(load({ items: [{ catalogId: "a", x: 400, z: 350, rotation: 0 }] })).toThrow("hors de la pièce");
+  });
+
+  test("chevauchement : refusé, meuble nommé", () => {
+    expect(load({ items: [{ catalogId: "a", x: 0, z: 0, rotation: 0 }, { catalogId: "b", x: 99, z: 0, rotation: 0 }] })).toThrow(
+      "Plan refusé : meuble 2, chevauche le meuble 1",
+    );
+  });
+
+  test("contact accepté", () => {
+    const touching = [{ catalogId: "a", x: 0, z: 0, rotation: 0 }, { catalogId: "b", x: 100, z: 0, rotation: 0 }];
+    expect(parseLayout(file({ items: touching }), catalog).items).toEqual(touching);
+  });
+});
