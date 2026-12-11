@@ -22,13 +22,15 @@ def segments(command):
     except ValueError:
         tokens = re.findall(r"[;&|()]+|[^\s;&|()]+", command)
     segment = []
+    piped = False
     for token in tokens:
         if token and set(token) <= set(";&|()\n"):
-            yield segment
+            yield piped, segment
             segment = []
+            piped = token in ("|", "|&")
         else:
             segment.append(token)
-    yield segment
+    yield piped, segment
 
 
 def apres(tokens, *mots):
@@ -61,9 +63,21 @@ def sous_commande(tokens):
     return None
 
 
-def motif(tokens):
+def command_word(tokens):
+    for token in tokens:
+        if os.path.basename(token) not in ("sudo", "env", "command", "exec", "time"):
+            return os.path.basename(token)
+    return None
+
+
+def motif(tokens, piped=False):
     if not tokens:
         return None
+    word = command_word(tokens)
+    if word == "eval":
+        return "eval interdit (contenu non analysable)"
+    if word in SHELLS and (piped or "<<<" in tokens):
+        return "shell alimenté par un pipe ou un here-string interdit (contenu non analysable)"
     args = git_push(tokens)
     if args is not None:
         for arg in args:
@@ -91,8 +105,8 @@ def motif(tokens):
 
 
 def analyser(command):
-    for tokens in segments(command):
-        raison = motif(tokens)
+    for piped, tokens in segments(command):
+        raison = motif(tokens, piped)
         if raison:
             return raison
     return None
