@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { parsePlan } from "../src/core/plan";
 import rectangle from "./fixtures/rectangle.json";
+import enL from "./fixtures/en-l.json";
+import enU from "./fixtures/en-u.json";
+import murBiais from "./fixtures/mur-biais.json";
 
 const plan = (points: unknown) => JSON.stringify({ version: 1, room: { name: "Test", points } });
 
@@ -29,4 +32,23 @@ describe("format du fichier", () => {
     refuse(plan([[0, 0], [400, 0], [400, -300], [0, 300]]), "sommet 3 invalide ([400,-300]), coordonnées entières positives ou nulles attendues"));
   test("coordonnée non entière refusée", () =>
     refuse(plan([[0, 0], [400.5, 0], [400, 300], [0, 300]]), "sommet 2 invalide ([400.5,0]), coordonnées entières positives ou nulles attendues"));
+});
+
+describe("forme de la pièce", () => {
+  for (const fixture of [rectangle, enL, enU]) {
+    test(`${fixture.room.name} acceptée dans les deux sens`, () => {
+      expect(parsePlan(JSON.stringify(fixture)).points).toEqual(fixture.room.points);
+      const inverse = [...fixture.room.points].reverse();
+      expect(parsePlan(plan(inverse)).points).toEqual(inverse);
+    });
+  }
+
+  test("moins de 4 sommets refusé", () => refuse(plan([[0, 0], [400, 0], [400, 300]]), "il faut au moins 4 sommets (3 donnés)"));
+  test("sommet répété refusé", () =>
+    refuse(plan([[0, 0], [400, 0], [400, 300], [0, 300], [0, 0]]), "sommet (0, 0) répété"));
+  test("mur en biais refusé", () => refuse(JSON.stringify(murBiais), "mur en biais entre (400, 300) et (10, 305)"));
+  test("sommets alignés refusés", () =>
+    refuse(plan([[0, 0], [200, 0], [400, 0], [400, 300], [0, 300]]), "sommets alignés autour de (200, 0)"));
+  test("demi-tour sur un mur refusé", () =>
+    refuse(plan([[0, 0], [400, 0], [400, 300], [400, 100], [0, 100]]), "sommets alignés autour de (400, 300)"));
 });
