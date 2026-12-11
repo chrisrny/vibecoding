@@ -1,4 +1,5 @@
 import { totalCents } from "./core/budget";
+import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./core/history";
 import { parseLayout, serializeLayout } from "./core/layout";
 import { MIN_PASSAGE_CM, tightPassages, wallDistances } from "./core/measure";
 import { footprint, firstFreeSpot, isValid, rotate, snap, type CatalogItem, type Placed } from "./core/placement";
@@ -14,6 +15,8 @@ const select = document.querySelector<HTMLSelectElement>("#catalog")!;
 const addButton = document.querySelector<HTMLButtonElement>("#add")!;
 const rotateButton = document.querySelector<HTMLButtonElement>("#rotate")!;
 const removeButton = document.querySelector<HTMLButtonElement>("#remove")!;
+const undoButton = document.querySelector<HTMLButtonElement>("#undo")!;
+const redoButton = document.querySelector<HTMLButtonElement>("#redo")!;
 const saveButton = document.querySelector<HTMLButtonElement>("#save")!;
 const viewModeButton = document.querySelector<HTMLButtonElement>("#view-mode")!;
 const measuresToggleButton = document.querySelector<HTMLButtonElement>("#measures-toggle")!;
@@ -31,6 +34,8 @@ for (const item of catalog) select.append(new Option(`${item.name} (${euros.form
 const scene = createScene(view);
 let room: Room = parsePlan(JSON.stringify(example));
 let items: Placed[] = [];
+const cloneItems = (placedItems: Placed[]) => placedItems.map((placed) => ({ ...placed }));
+let history = createHistory(cloneItems(items));
 let selected: number | null = null;
 let viewMode: ViewMode = "3d";
 let showMeasures = true;
@@ -63,7 +68,14 @@ function refresh() {
     passagesBadge.classList.add("alert");
   }
   rotateButton.disabled = removeButton.disabled = selected === null;
+  undoButton.disabled = !canUndo(history);
+  redoButton.disabled = !canRedo(history);
   budget.textContent = `Budget : ${euros.format(totalCents(items, catalog) / 100)}`;
+}
+
+function commitItems(nextItems: Placed[]) {
+  items = cloneItems(nextItems);
+  history = pushHistory(history, cloneItems(items));
 }
 
 function add() {
@@ -73,7 +85,7 @@ function add() {
     message.textContent = `Aucun emplacement libre pour ${item.name}.`;
     return;
   }
-  items.push({ catalogId: item.id, ...spot, rotation: 0 });
+  commitItems([...items, { catalogId: item.id, ...spot, rotation: 0 }]);
   selected = items.length - 1;
   message.textContent = "";
   refresh();
@@ -90,14 +102,18 @@ function turn() {
     message.textContent = `Rotation refusée : ${item.name} ${refusal(box)}.`;
     return;
   }
-  items[selected] = turned;
+  const nextItems = cloneItems(items);
+  nextItems[selected] = turned;
+  commitItems(nextItems);
   message.textContent = "";
   refresh();
 }
 
 function remove() {
   if (selected === null) return;
-  items.splice(selected, 1);
+  const nextItems = cloneItems(items);
+  nextItems.splice(selected, 1);
+  commitItems(nextItems);
   selected = null;
   message.textContent = "";
   refresh();
@@ -116,26 +132,58 @@ measuresToggleButton.addEventListener("click", () => {
   measuresToggleButton.textContent = showMeasures ? "Masquer cotes" : "Afficher cotes";
   refresh();
 });
+undoButton.addEventListener("click", undo);
+redoButton.addEventListener("click", redo);
+
+function restoreHistory(nextHistory: typeof history) {
+  if (nextHistory === history) return;
+  // Un ajout ou une suppression décale les index : garder la sélection viserait un autre meuble.
+  if (nextHistory.present.length !== items.length) selected = null;
+  history = nextHistory;
+  items = cloneItems(history.present);
+  message.textContent = "";
+  refresh();
+}
+
+function undo() {
+  restoreHistory(undoHistory(history));
+}
+
+function redo() {
+  restoreHistory(redoHistory(history));
+}
 
 window.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (press?.onItem) return;
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement) return;
-  if (event.key === "r" || event.key === "R") turn();
+  const key = event.key.toLowerCase();
+  if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+    if (key === "z" && !event.shiftKey) {
+      event.preventDefault();
+      undo();
+    } else if ((key === "z" && event.shiftKey) || (event.ctrlKey && !event.metaKey && key === "y")) {
+      event.preventDefault();
+      redo();
+    }
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (key === "r") turn();
   else if (event.key === "Delete" || event.key === "Backspace") remove();
 });
 
 // Seuil en pixels : un clic qui tremble ne doit ni déplacer un meuble (il le réaimanterait) ni désélectionner pendant qu'on tourne la vue.
 const CLICK_TOLERANCE = 4;
-let press: { x: number; y: number; onItem: boolean; dragging: boolean; refused: boolean; offsetX: number; offsetZ: number } | null = null;
+let press: { x: number; y: number; onItem: boolean; dragging: boolean; refused: boolean; offsetX: number; offsetZ: number; beforeDrag: Placed[] | null } | null = null;
 
 scene.canvas.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const picked = scene.pickItem(event);
   const point = scene.groundPoint(event);
-  press = { x: event.clientX, y: event.clientY, onItem: false, dragging: false, refused: false, offsetX: 0, offsetZ: 0 };
+  press = { x: event.clientX, y: event.clientY, onItem: false, dragging: false, refused: false, offsetX: 0, offsetZ: 0, beforeDrag: null };
   if (picked === null || !point) return;
   selected = picked;
-  Object.assign(press, { onItem: true, offsetX: point.x - items[picked].x, offsetZ: point.z - items[picked].z });
+  Object.assign(press, { onItem: true, offsetX: point.x - items[picked].x, offsetZ: point.z - items[picked].z, beforeDrag: cloneItems(items) });
   scene.setControls(false);
   scene.canvas.setPointerCapture(event.pointerId);
   refresh();
@@ -165,6 +213,10 @@ scene.canvas.addEventListener("pointermove", (event) => {
 });
 
 function endPress(event: PointerEvent) {
+  if (press?.dragging && selected !== null && press.beforeDrag &&
+    (items[selected].x !== press.beforeDrag[selected].x || items[selected].z !== press.beforeDrag[selected].z)) {
+    history = pushHistory(history, cloneItems(items));
+  }
   if (press && !press.onItem && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_TOLERANCE) {
     selected = null;
     refresh();
@@ -185,6 +237,7 @@ input.addEventListener("change", async () => {
       return;
     }
     ({ room, items } = next);
+    history = createHistory(cloneItems(items));
     selected = null;
     scene.showRoom(room);
     refresh();
