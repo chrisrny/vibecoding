@@ -112,12 +112,26 @@ def analyser(command):
     return None
 
 
+def read_tool_reason(name, tool_input):
+    # pour Grep, "pattern" est une regex : seuls path et glob désignent des fichiers
+    keys = ("path", "glob") if name == "Grep" else ("file_path", "path", "pattern")
+    for key in keys:
+        value = tool_input.get(key)
+        if isinstance(value, str) and ENV.search(value) and not value.endswith(".env.example"):
+            return f"accès à {value} interdit (secrets)"
+    return None
+
+
 def main():
     try:
-        command = json.load(sys.stdin)["tool_input"]["command"]
-    except (ValueError, KeyError, TypeError):
+        data = json.load(sys.stdin)
+        name, tool_input = data.get("tool_name"), data["tool_input"]
+        if name in ("Read", "Grep", "Glob"):
+            raison = read_tool_reason(name, tool_input)
+        else:
+            raison = analyser(tool_input["command"])
+    except (ValueError, KeyError, TypeError, AttributeError):
         return 0
-    raison = analyser(command)
     if raison:
         print(f"Bloqué par garde-git : {raison}", file=sys.stderr)
         return 2
