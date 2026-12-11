@@ -75,30 +75,18 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 
 ## Workflow
 
-- Branche `main` protégée : jamais de commit ni de push direct. Une branche par changement (`feature/...`, `fix/...`, `docs/...`).
-- Mode plan avant tout changement de structure ou toute nouvelle étape : le plan liste les fichiers, les tests et l'ordre de travail.
-- Pour chaque changement : un test qui échoue d'abord (montrer la sortie), puis le code minimal, puis la suite complète.
-- Commits au format Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), messages en français.
-- `git add` et `git commit` dans deux commandes séparées, avec des chemins explicites.
-- Beaucoup de petits commits : un par comportement qui passe (test rouge, puis code), pas un gros commit de fin d'étape.
-- Une PR par étape de la roadmap (ou par moitié d'étape si le diff dépasse 400 lignes hors `package-lock.json` : logique pure d'abord, interface ensuite).
-- Fusion dans `main` (exception décidée par l'humain le 11/12) : l'agent fusionne lui-même sa PR, seulement après `npm test` vert, l'agent `relecteur` lancé et ses points BLOQUANT et À CORRIGER traités, et sa propre relecture du diff complet. Fusion par l'outil de PR, jamais par `gh pr merge` (le hook le bloque).
-- Priorités : 1. des tests rouges sur `main` se réparent avant tout ; 2. l'étape en cours de la roadmap ; 3. le reste.
+Le workshop est terminé (décision du 11/12) : on garde seulement ce qui sert le projet.
 
-## Preuves
+- `main` protégée sur GitHub : une branche par changement (`feature/...`, `fix/...`, `docs/...`), puis une PR que l'agent fusionne lui-même par l'outil de PR (jamais `gh pr merge`, le hook le bloque), sans relecture obligatoire.
+- Seule condition de fusion : `npm test` vert (et `vite build` quand l'interface change).
+- La logique pure de `src/core/` reste couverte par des tests Vitest ; le rendu et l'interface se vérifient à la main dans le navigateur.
+- Commits au format Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), messages en français ; `git add` et `git commit` dans deux commandes séparées, avec des chemins explicites.
+- Priorité : des tests rouges sur `main` se réparent avant tout.
 
-- "Ça marche" ne compte pas sans la commande lancée et sa sortie exacte.
-- Un test neuf se montre rouge puis vert. Un test qui ne peut pas échouer ne compte pas.
-- Le rendu 3D ne se teste pas automatiquement : il se vérifie par la démonstration écrite dans le "Fait quand", faite par l'humain.
-- Le "Fait quand" d'une étape est vérifié par l'humain, pas seulement annoncé par l'agent.
-- Message d'erreur : coller la sortie réelle (anonymisée), pas un résumé.
+## Outils
 
-## Outils : quand les utiliser
-
-- Après toute modification de code, avant la PR : lancer l'agent `relecteur` et traiter ses remarques BLOQUANT et À CORRIGER (ou justifier le refus).
-- Pour démarrer une étape de la roadmap : utiliser le skill `nouvelle-etape`.
+- L'agent `relecteur` et le skill `nouvelle-etape` restent disponibles, seulement sur demande.
 - Hook en place : `.claude/hooks/garde-git.py` (PreToolUse sur Bash) bloque le push vers `main`, le push forcé, `gh pr merge`, `eval`, un pipe ou un here-string vers un shell, et la lecture d'un `.env` (Bash, mais aussi Read, Grep et Glob par le même script). Testé par `tests/test_garde_git.py`.
-- Une consigne donnée deux fois dans la conversation est écrite ici, section Décisions, avec sa date et son origine.
 
 ## Garde-fous
 
@@ -111,7 +99,6 @@ Ce que l'app ne fait pas, même si ça semble utile. Ne pas le proposer sans qu'
 - Demander avant d'installer une dépendance ou de lancer une commande qui écrit hors du dépôt.
 - Pas de données personnelles réelles dans les exemples, les tests, les prompts ni les logs collés (nom, email, adresse, chemin `/Users/<prenom>`).
 - Une action destructive (suppression, écrasement de fichier) passe par un aperçu et une confirmation.
-- Une session par étape ; `/clear` entre deux tâches sans rapport.
 
 ## Roadmap
 
@@ -150,7 +137,6 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - Étapes 0 et 1 fusionnées (PR #1 cadrage, #2 garde-git renforcé, puis la PR de `feature/piece-3d`). La démo du "Fait quand" de l'étape 1 reste à faire par l'humain.
 - Étape 2 fusionnée (PR #4 logique, #5 interface) et étape 3 fusionnée (PR #6). Leurs démos du "Fait quand" restent à faire par l'humain.
 - Meubles en volumes simples (PR #8), correctifs garde-git (PR #9) et rendu réaliste (PR #10) fusionnés ; exclusion des worktrees de Vitest (PR #11).
-- Rétrospective (`RETRO.md`) et notes de présentation (`PRESENTATION.md`) prêtes.
 - Extensions fusionnées : annuler/rétablir (PR #13), logique des meubles perso et de la liste de courses (PR #14), cotes et passages (PR #15 logique, #16 vue 2D), panneau latéral et sauvegarde des meubles perso (PR suivante). Leurs démos restent à faire par l'humain. Reste dans les extensions activées : l'éditeur de pièce.
 - Prochaine : étape 4 (optionnelle), prête en PR brouillon #7, en attente de validation par l'encadrant.
 - Reste : faire valider l'étape IA par l'encadrant. Limites connues de garde-git : `find -exec` et `xargs` vers `grep` ou `cat` ; les interpréteurs (`python3 -c`, `node -e`) ; `git show HEAD:.env` ; un `grep -r` récursif sur un sous-dossier (`grep -r clé server/`) ; un heredoc envoyé à un shell, analysé ligne à ligne ; une variable, `source` ou `"$(...)"` entre guillemets non analysés ; Grep et Glob ne voient que les noms de fichiers donnés, pas ceux que la recherche parcourt. Faux positifs connus : une commande qui nomme `.env` ou un joker sans le lire (message de commit avec `.env` entre backticks, regex `.*` en argument).
@@ -185,5 +171,6 @@ Vue 2D du dessus, cotes entre meuble et mur, alerte de passage de moins de 80 cm
 - 11/12 : noms du hook et de ses tests en anglais, messages en français. Origine : limite connue de garde-git, règle de style.
 - 11/12 : un hook de liste noire ne peut pas tout fermer ; garde-git vise les erreurs d'inattention, pas un attaquant. La vraie protection reste `.gitignore`, la protection de `main` sur GitHub et la relecture. Origine : relecture du hook, une dizaine de contournements trouvés à chaque tour.
 - 11/12 : non-objectif "rendu réaliste (textures, ombres travaillées)" levé ; textures procédurales, éclairage réaliste et ombres douces autorisés sans nouvelle dépendance ni ressource externe. Origine : choix de l'humain.
+- 11/12 : workshop terminé, ses règles de processus sont levées (relecture obligatoire avant fusion, test rouge montré d'abord, mode plan, PR par étape et limite de 400 lignes, preuves écrites). Restent `npm test` vert avant fusion, les tests de la logique pure, `main` protégée et le zéro trace. Origine : consigne de l'humain.
 - 11/12 : meubles personnalisés sans plafond de largeur, de profondeur, de nom ni de prix autre que l'entier sûr ; seules les règles du catalogue s'appliquent. Origine : relecture, les plafonds (1000 cm, 60 caractères, 1 000 000 €) avaient été inventés ; décision de l'agent, l'humain ayant demandé de trancher seul.
 - 11/12 : les meubles personnalisés seront enregistrés dans le fichier, dans un champ `customItems` facultatif (même forme qu'un meuble du catalogue, `id` en `perso-...`), validés comme le catalogue ; leur prix vient de ce champ, les autres prix toujours du catalogue. À livrer avec leur interface. Origine : relecture, un aménagement avec un meuble perso ne se serait pas rouvert ; décision de l'agent, à confirmer par l'humain.
