@@ -1,4 +1,4 @@
-import { totalCents } from "./core/budget";
+import { formatEuros, totalCents } from "./core/budget";
 import { canRedo, canUndo, createHistory, pushHistory, redoHistory, undoHistory } from "./core/history";
 import { parseLayout, serializeLayout } from "./core/layout";
 import { MIN_PASSAGE_CM, tightPassages, wallDistances } from "./core/measure";
@@ -28,8 +28,7 @@ window.addEventListener("error", (event) => {
 });
 
 const catalog: CatalogItem[] = catalogData;
-const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
-for (const item of catalog) select.append(new Option(`${item.name} (${euros.format(item.priceCents / 100)})`, item.id));
+for (const item of catalog) select.append(new Option(`${item.name} (${formatEuros(item.priceCents)})`, item.id));
 
 const scene = createScene(view);
 let room: Room = parsePlan(JSON.stringify(example));
@@ -70,7 +69,7 @@ function refresh() {
   rotateButton.disabled = removeButton.disabled = selected === null;
   undoButton.disabled = !canUndo(history);
   redoButton.disabled = !canRedo(history);
-  budget.textContent = `Budget : ${euros.format(totalCents(items, catalog) / 100)}`;
+  budget.textContent = `Budget : ${formatEuros(totalCents(items, catalog))}`;
 }
 
 function commitItems(nextItems: Placed[]) {
