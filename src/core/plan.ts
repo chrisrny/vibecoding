@@ -47,7 +47,17 @@ function checkShape(points: Point[]) {
   points.forEach((b, i) => {
     const a = points[(i + n - 1) % n];
     if ((a[0] === b[0]) === (b[0] === next(i)[0])) refuse(`sommets alignés autour de ${format(b)}`);
-  });
+  });  // Côtés à angles droits : deux côtés se touchent si leurs boîtes englobantes se chevauchent.
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n - (i === 0 ? 1 : 0); j++) {
+      const [a, b, c, d] = [points[i], next(i), points[j], next(j)];
+      const overlap = (k: 0 | 1) =>
+        Math.max(Math.min(a[k], b[k]), Math.min(c[k], d[k])) <= Math.min(Math.max(a[k], b[k]), Math.max(c[k], d[k]));
+      if (overlap(0) && overlap(1)) {
+        refuse(`les murs ${format(a)}-${format(b)} et ${format(c)}-${format(d)} se croisent`);
+      }
+    }
+  }
 }
 
 export const WALL_THICKNESS = 10;
