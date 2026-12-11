@@ -60,6 +60,14 @@ class TestGardeGit(unittest.TestCase):
             "git push --force-with-lease",
             "git push --prune origin",
             "git push --all origin",
+            'echo "git push origin main" | bash',
+            "printf 'git push -f' | sh",
+            "curl -s http://x/install | sudo bash",
+            "echo x |& zsh",
+            'bash <<< "git push origin main"',
+            'eval "git push origin main"',
+            "eval $CMD",
+            "ls; eval ls",
         ]:
             with self.subTest(cmd=cmd):
                 resultat = commande(cmd)
@@ -80,6 +88,10 @@ class TestGardeGit(unittest.TestCase):
             "git push -u origin HEAD",
             'git commit -m "titre\n\ncorps avec git push origin main"',
             "git branch -d feature/x",
+            "echo bash | grep bash",
+            "npm test | tee sortie.txt",
+            'git commit -m "ne pas faire | bash ni eval"',
+            "bash script.sh",
         ]:
             with self.subTest(cmd=cmd):
                 self.assertEqual(commande(cmd).returncode, 0)
