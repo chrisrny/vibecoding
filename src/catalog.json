@@ -13,5 +13,19 @@
   { "id": "canape-deux", "name": "Canapé deux places", "width": 150, "depth": 88, "height": 83, "priceCents": 24900, "color": "#8C5B5B" },
   { "id": "table-manger", "name": "Table à manger", "width": 160, "depth": 90, "height": 75, "priceCents": 18900, "color": "#B5895A" },
   { "id": "meuble-tv", "name": "Meuble TV", "width": 180, "depth": 42, "height": 48, "priceCents": 13900, "color": "#6E5643" },
-  { "id": "bibliotheque", "name": "Bibliothèque haute", "width": 80, "depth": 28, "height": 202, "priceCents": 7900, "color": "#EDE6DA" }
+  { "id": "bibliotheque", "name": "Bibliothèque haute", "width": 80, "depth": 28, "height": 202, "priceCents": 7900, "color": "#EDE6DA" },
+  { "id": "malm-lit-160", "name": "MALM lit 160x200 blanc", "width": 176, "depth": 209, "height": 100, "priceCents": 24900, "color": "#F1F1EE" },
+  { "id": "malm-lit-90", "name": "MALM lit 90x200 blanc", "width": 105, "depth": 209, "height": 100, "priceCents": 14900, "color": "#F1F1EE" },
+  { "id": "brimnes-armoire", "name": "BRIMNES armoire 2 portes blanc", "width": 78, "depth": 50, "height": 190, "priceCents": 14900, "color": "#F3F3F1" },
+  { "id": "kivik-canape-3", "name": "KIVIK canapé 3 places beige", "width": 228, "depth": 95, "height": 83, "priceCents": 64900, "color": "#B9B0A3" },
+  { "id": "klippan-canape-2", "name": "KLIPPAN canapé 2 places gris", "width": 180, "depth": 88, "height": 66, "priceCents": 26900, "color": "#8C8C8E" },
+  { "id": "ekero-fauteuil", "name": "EKERÖ fauteuil noir", "width": 70, "depth": 73, "height": 75, "priceCents": 17900, "color": "#3A3A3A" },
+  { "id": "micke-bureau", "name": "MICKE bureau blanc", "width": 105, "depth": 50, "height": 75, "priceCents": 8999, "color": "#F1F1EE" },
+  { "id": "stefan-chaise", "name": "STEFAN chaise brun noir", "width": 42, "depth": 49, "height": 90, "priceCents": 5999, "color": "#3A2A22" },
+  { "id": "lack-table-basse", "name": "LACK table basse blanc", "width": 90, "depth": 55, "height": 45, "priceCents": 2299, "color": "#F4F4F2" },
+  { "id": "kallax-etagere", "name": "KALLAX étagère 2x4 blanc", "width": 77, "depth": 39, "height": 147, "priceCents": 7499, "color": "#F3F3F1" },
+  { "id": "billy-bibliotheque", "name": "BILLY bibliothèque blanc", "width": 80, "depth": 28, "height": 202, "priceCents": 5999, "color": "#F3F3F1" },
+  { "id": "hemnes-commode", "name": "HEMNES commode 3 tiroirs teinté blanc", "width": 108, "depth": 50, "height": 96, "priceCents": 22900, "color": "#E6DFD0" },
+  { "id": "lisabo-table", "name": "LISABO table 140x78 frêne", "width": 140, "depth": 78, "height": 74, "priceCents": 12900, "color": "#C9A77A" },
+  { "id": "besta-banc-tv", "name": "BESTÅ banc TV portes chêne blanchi", "width": 120, "depth": 42, "height": 74, "priceCents": 19500, "color": "#EDE9E0" }
 ]

@@ -280,6 +280,8 @@ function buildSeat(group: THREE.Group, w: number, d: number, h: number, color: s
     place(group, backGeo, x0, x1, seatTop, h - 8, -hd + backD, -hd + backD + backCushionD, backMat);
   }
 
+  // Dossier bas : pas la place pour un coussin déco.
+  if (h - seatTop < 40) return;
   const accent = createMaterial("fabric", ACCENT, 0);
   const pillow = cushions > 1 ? 36 : 32;
   const pillowZ = -hd + backD + backCushionD + 7;
@@ -361,7 +363,7 @@ function buildCoffeeTable(group: THREE.Group, w: number, d: number, h: number, c
   addRounded(group, -hw, hw, h - topT, h, -hd, hd, top, 1.4);
 }
 
-function buildShelf(group: THREE.Group, w: number, d: number, h: number, color: string) {
+function buildShelf(group: THREE.Group, w: number, d: number, h: number, color: string, columns = 1) {
   const [hw, hd] = [w / 2, d / 2];
   const side = createMaterial("wood", color, -0.08);
   const shelf = createMaterial("wood", color, 0.08);
@@ -369,7 +371,7 @@ function buildShelf(group: THREE.Group, w: number, d: number, h: number, color: 
   const sideT = 3;
   const backT = 1.5;
   const shelfT = 2.5;
-  const count = 6;
+  const count = columns > 1 ? 5 : 6;
 
   const sideGeo = boxGeo(sideT, h, d, WOOD_TILE);
   place(group, sideGeo, -hw, -hw + sideT, 0, h, -hd, hd, side);
@@ -385,6 +387,16 @@ function buildShelf(group: THREE.Group, w: number, d: number, h: number, color: 
     place(group, shelfGeo, -hw + sideT, hw - sideT, y0, y0 + shelfT, -hd + backT, hd, shelf);
     if (i === count - 1) continue;
     const [x0, x1, top, depth] = [-hw + sideT, hw - sideT, y0 + shelfT, d - backT - 3];
+    if (columns > 1) {
+      const cell = (x1 - x0 - (columns - 1) * sideT) / columns;
+      for (let c = 0; c < columns; c++) {
+        const cx0 = x0 + c * (cell + sideT);
+        if (c > 0) place(group, boxGeo(sideT, step - shelfT, d - backT), cx0 - sideT, cx0, top, top + step - shelfT, -hd + backT, hd, side);
+        if ((i + c) % 2 === 0) addBookRow(group, cx0, cx0 + cell * 0.8, top, step - shelfT - 4, hd - 2, depth, random, books);
+        else if (i % 3 === 0) addBookStack(group, cx0 + cell / 2, top, 3, -hd + backT + depth / 2 + 1, random, books);
+      }
+      continue;
+    }
     if (i === 2) {
       addBookStack(group, x0 + (x1 - x0) * 0.3, top, 4, -hd + backT + depth / 2 + 1, random, books);
       addBookRow(group, x0 + (x1 - x0) * 0.6, x1, top, step - shelfT - 4, hd - 2, depth, random, books);
@@ -514,9 +526,28 @@ function buildTvUnit(group: THREE.Group, w: number, d: number, h: number, color:
   addRounded(group, -hw, hw, h - topT, h, -hd, hd - handleD, top, 1.0);
 }
 
+// Produits réels : même volume que le meuble générique du même type.
+const SAME_AS: Record<string, string> = {
+  "malm-lit-160": "lit-double",
+  "malm-lit-90": "lit-simple",
+  "brimnes-armoire": "armoire",
+  "kivik-canape-3": "canape",
+  "klippan-canape-2": "canape-deux",
+  "ekero-fauteuil": "fauteuil",
+  "micke-bureau": "bureau",
+  "stefan-chaise": "chaise",
+  "lack-table-basse": "table-basse",
+  "kallax-etagere": "etagere-cases",
+  "billy-bibliotheque": "bibliotheque",
+  "hemnes-commode": "commode",
+  "lisabo-table": "table-manger",
+  "besta-banc-tv": "meuble-tv",
+};
+
 export function buildFurniture(spec: FurnitureSpec, rotation: Placed["rotation"] = 0): THREE.Group {
   const group = new THREE.Group();
-  const { id, width: w, depth: d, height: h, color } = spec;
+  const { width: w, depth: d, height: h, color } = spec;
+  const id = SAME_AS[spec.id] ?? spec.id;
 
   if (id === "lit-double" || id === "lit-simple") buildBed(group, w, d, h, color);
   else if (id === "armoire") buildWardrobe(group, w, d, h, color);
@@ -529,6 +560,7 @@ export function buildFurniture(spec: FurnitureSpec, rotation: Placed["rotation"]
   else if (id === "chaise") buildChair(group, w, d, h, color);
   else if (id === "table-basse") buildCoffeeTable(group, w, d, h, color);
   else if (id === "etagere" || id === "bibliotheque") buildShelf(group, w, d, h, color);
+  else if (id === "etagere-cases") buildShelf(group, w, d, h, color, 2);
   else if (id === "commode") buildDresser(group, w, d, h, color);
   else if (id === "chevet") buildNightstand(group, w, d, h, color);
   else addRounded(group, -w / 2, w / 2, 0, h, -d / 2, d / 2, createMaterial("wood", color, 0), 1.5);

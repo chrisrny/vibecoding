@@ -65,6 +65,14 @@ describe("generateTexturePixels", () => {
     });
   }
 
+  test("un veinage atténué reste visible mais bien plus discret", () => {
+    const soft = luminanceRange(generateTexturePixels("wood", "#B5B5B0", 64, 0.2));
+    const full = luminanceRange(generateTexturePixels("wood", "#B5B5B0", 64));
+
+    expect(soft).toBeGreaterThan(0);
+    expect(soft).toBeLessThan(full * 0.5);
+  });
+
   test("la teinte moyenne dérive de la couleur demandée", () => {
     const [rBlue, , bBlue] = averageRgb(generateTexturePixels("fabric", "#3060c0", 64));
     const [rWarm, , bWarm] = averageRgb(generateTexturePixels("wood", "#c06030", 64));
