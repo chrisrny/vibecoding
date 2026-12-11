@@ -231,6 +231,20 @@ export function createScene(container: HTMLElement) {
     controls2d.update();
   }
 
+  function disposeGroup(group: THREE.Object3D) {
+    scene.remove(group);
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      geometries.add(child.geometry);
+      if (Array.isArray(child.material)) child.material.forEach((m) => materials.add(m));
+      else materials.add(child.material);
+    });
+    geometries.forEach((g) => g.dispose());
+    materials.forEach((m) => m.dispose());
+  }
+
   return {
     canvas: renderer.domElement,
     setControls(enabled: boolean) {
@@ -250,36 +264,30 @@ export function createScene(container: HTMLElement) {
       overlay.add(measuresGroup);
     },
     showItems(list: { catalogId: string; box: Box; height: number; color: string; rotation: Placed["rotation"] }[], selected: number | null) {
-      for (const group of itemGroups) {
-        scene.remove(group);
-        const geometries = new Set<THREE.BufferGeometry>();
-        const materials = new Set<THREE.Material>();
-        group.traverse((child) => {
-          if (!(child instanceof THREE.Mesh)) return;
-          geometries.add(child.geometry);
-          if (Array.isArray(child.material)) child.material.forEach((m) => materials.add(m));
-          else materials.add(child.material);
-        });
-        geometries.forEach((g) => g.dispose());
-        materials.forEach((m) => m.dispose());
-      }
+      // Pendant un glisser, seule la position change : on garde le groupe au lieu de refaire géométries et matériaux.
+      const previous = itemGroups;
       itemGroups = list.map(({ catalogId, box, height, color, rotation }, i) => {
         const turned = rotation % 180 !== 0;
-        const group = buildFurniture(
-          { id: catalogId, width: turned ? box.depth : box.width, depth: turned ? box.width : box.depth, height, color },
-          rotation,
-        );
+        const spec = { id: catalogId, width: turned ? box.depth : box.width, depth: turned ? box.width : box.depth, height, color };
+        const key = `${spec.id}|${spec.width}|${spec.depth}|${height}|${color}|${rotation}`;
+        let group = previous[i];
+        if (group?.userData.key !== key) {
+          if (group) disposeGroup(group);
+          group = buildFurniture(spec, rotation);
+          group.userData.key = key;
+          group.traverse((child) => (child.userData.itemIndex = i));
+          scene.add(group);
+        }
         group.position.set(box.x + box.width / 2, 0, box.z + box.depth / 2);
         group.traverse((child) => {
-          child.userData.itemIndex = i;
-          if (i === selected && child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-            child.material.emissive.set("#3a6ea5");
-            child.material.emissiveIntensity = 0.25;
+          if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+            child.material.emissive.set(i === selected ? "#3a6ea5" : "#000000");
+            child.material.emissiveIntensity = i === selected ? 0.25 : 1;
           }
         });
-        scene.add(group);
         return group;
       });
+      previous.slice(list.length).forEach(disposeGroup);
       outlinePass.selectedObjects = selected === null ? [] : [itemGroups[selected]];
     },
     pickItem(event: PointerEvent): number | null {
