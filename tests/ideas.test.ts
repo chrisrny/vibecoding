@@ -143,6 +143,18 @@ describe("serveur des idées", () => {
     expect(log.mock.calls[0].join(" ")).toContain("Error");
     log.mockRestore();
   });
+
+  test("le fournisseur rejette avec null ou undefined : 502, le serveur répond encore", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const value of [null, undefined]) {
+      const port = await start(() => Promise.reject(value));
+      const send = () => fetch(`http://127.0.0.1:${port}/api/ideas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      expect((await send()).status).toBe(502);
+      expect((await send()).status).toBe(502);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    log.mockRestore();
+  });
 });
 
 describe("remoteProvider", () => {
