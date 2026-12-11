@@ -65,7 +65,7 @@ function tileNoise(u: number, v: number, periodX: number, periodY: number, seed:
 
 const clampByte = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
 
-export function generateTexturePixels(kind: MaterialKind, hex: string, size = 256): Uint8ClampedArray {
+export function generateTexturePixels(kind: MaterialKind, hex: string, size = 256, grain = 1): Uint8ClampedArray {
   const [br, bg, bb] = parseHex(hex);
   const seed = (br * 73 + bg * 151 + bb * 283) | 0;
   const out = new Uint8ClampedArray(size * size * 4);
@@ -82,7 +82,7 @@ export function generateTexturePixels(kind: MaterialKind, hex: string, size = 25
         const broad = Math.sin((u * 5 + warp * 2.5) * Math.PI * 2) * 0.5 + 0.5;
         const streak = tileNoise(u, v, 28, 3, seed + 13) - 0.5;
         const fiber = tileNoise(u, v, 64, 8, seed + 19) - 0.5;
-        delta = (broad - 0.5) * 0.065 + streak * 0.1 + fiber * 0.055;
+        delta = ((broad - 0.5) * 0.065 + streak * 0.1 + fiber * 0.055) * grain;
         warm = delta * 0.06;
       } else if (kind === "fabric") {
         const wx = Math.sin(u * 48 * Math.PI * 2);
@@ -119,9 +119,9 @@ export function generateTexturePixels(kind: MaterialKind, hex: string, size = 25
   return out;
 }
 
-export function getProceduralTexture(kind: MaterialKind, hex: string, repeatX = 1, repeatY = 1): THREE.CanvasTexture | undefined {
+export function getProceduralTexture(kind: MaterialKind, hex: string, repeatX = 1, repeatY = 1, grain = 1): THREE.CanvasTexture | undefined {
   if (kind === "metal" || typeof document === "undefined") return undefined;
-  const key = `${kind}:${hex}:${repeatX}:${repeatY}`;
+  const key = `${kind}:${hex}:${repeatX}:${repeatY}:${grain}`;
   const cached = textureCache.get(key);
   if (cached) return cached;
 
@@ -132,7 +132,7 @@ export function getProceduralTexture(kind: MaterialKind, hex: string, repeatX = 
   const ctx = canvas.getContext("2d");
   if (!ctx) return undefined;
 
-  const pixels = generateTexturePixels(kind, hex, size);
+  const pixels = generateTexturePixels(kind, hex, size, grain);
   const imageData = ctx.createImageData(size, size);
   imageData.data.set(pixels);
   ctx.putImageData(imageData, 0, 0);
@@ -163,7 +163,10 @@ const FINISH: Record<MaterialKind, THREE.MeshPhysicalMaterialParameters> = {
 
 export function createMaterial(kind: MaterialKind, hex: string, shadeFactor = 0, repeatX = 1, repeatY = 1): THREE.MeshPhysicalMaterial {
   const tinted = shadeHex(hex, shadeFactor);
-  const map = getProceduralTexture(kind, tinted, repeatX, repeatY);
+  // Meuble blanc ou crème : stratifié ou laque, le veinage se devine à peine, y compris sur ses teintes plus sombres.
+  const [r, g, b] = parseHex(hex);
+  const grain = 0.299 * r + 0.587 * g + 0.114 * b > 215 ? 0.2 : 1;
+  const map = getProceduralTexture(kind, tinted, repeatX, repeatY, grain);
   return new THREE.MeshPhysicalMaterial({
     color: map ? "#ffffff" : tinted,
     ...(map ? { map, bumpMap: map, bumpScale: BUMP_SCALE[kind] } : {}),
