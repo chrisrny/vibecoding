@@ -128,7 +128,7 @@ describe("serveur des idées", () => {
     const port = await start(async () => reply);
     const content = JSON.stringify(body);
     const request = (host: string) => `POST /api/ideas HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: ${new TextEncoder().encode(content).length}\r\nConnection: close\r\n\r\n${content}`;
-    expect(await raw(port, `POST /api/ideas HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${content.length}\r\n\r\n${content}`)).toContain("403");
+    expect(await raw(port, `POST http://127.0.0.1:${port}/api/ideas HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: ${new TextEncoder().encode(content).length}\r\n\r\n${content}`)).toContain("403");
     expect(await raw(port, request("[::1]:5173")).then((response) => response)).toContain("403");
   });
 

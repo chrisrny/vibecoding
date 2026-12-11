@@ -6,8 +6,8 @@ const MAX_REQUEST = 500;
 const MAX_BODY = 100_000;
 const TIMEOUT_MS = 15_000;
 
-const send = (res: ServerResponse, status: number, data: unknown) => {
-  res.writeHead(status, { "Content-Type": "application/json" });
+const send = (res: ServerResponse, status: number, data: unknown, headers: Record<string, string> = {}) => {
+  res.writeHead(status, { "Content-Type": "application/json", ...headers });
   res.end(JSON.stringify(data));
 };
 
@@ -54,49 +54,59 @@ async function readBody(req: AsyncIterable<Uint8Array>): Promise<string | null> 
 
 export function createIdeasServer(provider: Provider | undefined): Server {
   const server: Server = createServer(async (req, res) => {
-    if (req.method !== "POST" || req.url !== "/api/ideas") return send(res, 404, { error: "Route inconnue." });
-    // Sans ces deux contrôles, une page tierce pourrait faire dépenser la clé (POST text/plain sans preflight, DNS rebinding).
-    const port = (server.address() as { port: number }).port;
-    const hosts = ["localhost:5173", "127.0.0.1:5173", `localhost:${port}`, `127.0.0.1:${port}`];
-    if (!hosts.includes(req.headers.host ?? "")) return send(res, 403, { error: "Hôte refusé." });
-    if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
-      return send(res, 415, { error: "Content-Type application/json attendu." });
-    }
-    if (!provider) return send(res, 503, { error: "IA non configurée" });
-    let raw: string | null;
     try {
-      raw = await readBody(req);
-    } catch {
-      // Client parti en cours d'envoi : plus personne à qui répondre.
-      if (!res.headersSent) send(res, 400, { error: "Requête interrompue." });
-      return;
-    }
-    if (raw === null) return send(res, 413, { error: "Requête trop grande." });
-    let input: any;
-    try {
-      input = JSON.parse(raw);
-    } catch {
-      return send(res, 400, { error: "JSON invalide." });
-    }
-    const { room, catalog, request = "" } = input ?? {};
-    if (
-      !Array.isArray(room?.points) || !room.points.every(isIntegerPair) ||
-      !Array.isArray(catalog) || !catalog.every((c) => typeof c === "object" && c !== null) ||
-      typeof request !== "string"
-    ) {
-      return send(res, 400, { error: "Requête invalide : room, catalog et request attendus." });
-    }
-    if (request.length > MAX_REQUEST) return send(res, 400, { error: `Demande trop longue (${MAX_REQUEST} caractères au plus).` });
-    try {
-      const items = (extractJson(await provider(buildPrompt(room.points, catalog, request))) as any)?.items;
-      if (!Array.isArray(items)) throw new Error("pas d'items");
-      send(res, 200, { items });
+      const path = req.url?.startsWith("http://") ? new URL(req.url).pathname : req.url;
+      if (req.method !== "POST" || path !== "/api/ideas") return send(res, 404, { error: "Route inconnue." });
+      // Sans ces deux contrôles, une page tierce pourrait faire dépenser la clé (POST text/plain sans preflight, DNS rebinding).
+      const port = (server.address() as { port: number }).port;
+      const hosts = ["localhost:5173", "127.0.0.1:5173", `localhost:${port}`, `127.0.0.1:${port}`];
+      if (!hosts.includes(req.headers.host ?? "")) return send(res, 403, { error: "Hôte refusé." });
+      if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+        return send(res, 415, { error: "Content-Type application/json attendu." });
+      }
+      if (!provider) return send(res, 503, { error: "IA non configurée" });
+      let raw: string | null;
+      try {
+        raw = await readBody(req);
+      } catch {
+        // Client parti en cours d'envoi : plus personne à qui répondre.
+        if (!res.headersSent) send(res, 400, { error: "Requête interrompue." });
+        return;
+      }
+      if (raw === null) return send(res, 413, { error: "Requête trop grande." }, { Connection: "close" });
+      let input: any;
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        return send(res, 400, { error: "JSON invalide." });
+      }
+      const { room, catalog, request = "" } = input ?? {};
+      if (
+        !Array.isArray(room?.points) || !room.points.every(isIntegerPair) ||
+        !Array.isArray(catalog) || !catalog.every((c) => typeof c === "object" && c !== null) ||
+        typeof request !== "string"
+      ) {
+        return send(res, 400, { error: "Requête invalide : room, catalog et request attendus." });
+      }
+      if (request.length > MAX_REQUEST) return send(res, 400, { error: `Demande trop longue (${MAX_REQUEST} caractères au plus).` });
+      try {
+        const items = (extractJson(await provider(buildPrompt(room.points, catalog, request))) as any)?.items;
+        if (!Array.isArray(items)) throw new Error("pas d'items");
+        send(res, 200, { items });
+      } catch (error) {
+        // Jamais le message ni le corps : ils peuvent citer la clé ou la réponse brute.
+        const { name, message } = (error ?? {}) as Partial<Error>;
+        console.error(`Idées : échec du fournisseur (${/^HTTP \d+$/.test(message ?? "") ? message : name ?? typeof error})`);
+        if (name === "TimeoutError") return send(res, 504, { error: "L'IA n'a pas répondu en 15 s." });
+        send(res, 502, { error: "L'IA a échoué ou sa réponse est illisible." });
+      }
     } catch (error) {
-      // Jamais le message ni le corps : ils peuvent citer la clé ou la réponse brute.
-      const { name, message } = (error ?? {}) as Partial<Error>;
-      console.error(`Idées : échec du fournisseur (${/^HTTP \d+$/.test(message ?? "") ? message : name ?? typeof error})`);
-      if (name === "TimeoutError") return send(res, 504, { error: "L'IA n'a pas répondu en 15 s." });
-      send(res, 502, { error: "L'IA a échoué ou sa réponse est illisible." });
+      let name: string = typeof error;
+      try {
+        if (error && typeof error === "object" && typeof (error as Error).name === "string") name = (error as Error).name;
+        console.error(`Idées : erreur imprévue (${name})`);
+      } catch {}
+      if (!res.headersSent) send(res, 500, { error: "Erreur interne du serveur." });
     }
   });
   return server;

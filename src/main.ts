@@ -48,7 +48,8 @@ function refresh() {
     preview ? null : selected,
     preview !== null,
   );
-  rotateButton.disabled = removeButton.disabled = selected === null || preview !== null;
+  addButton.disabled = select.disabled = saveButton.disabled = pending || preview !== null;
+  rotateButton.disabled = removeButton.disabled = pending || selected === null || preview !== null;
   applyButton.hidden = cancelButton.hidden = preview === null;
   ideasButton.disabled = preview !== null || pending;
   budget.textContent = `Budget : ${euros.format(totalCents(shown, catalog) / 100)}${preview ? " (aperçu)" : ""}`;
@@ -59,7 +60,13 @@ function previewing() {
   return preview !== null;
 }
 
+function editingLocked() {
+  if (pending) message.textContent = "Idées en cours : patiente un instant.";
+  return pending;
+}
+
 function add() {
+  if (editingLocked()) return;
   if (previewing()) return;
   const item = catalog.find((c) => c.id === select.value)!;
   const spot = firstFreeSpot(item, room.points, boxes());
@@ -76,6 +83,7 @@ function add() {
 const refusal = (box: Box) => (isValid(box, room.points, []) ? "chevaucherait un autre meuble" : "sortirait de la pièce");
 
 function turn() {
+  if (editingLocked()) return;
   if (selected === null || previewing()) return;
   const item = catalogItem(items[selected]);
   const turned = rotate(items[selected], item);
@@ -90,6 +98,7 @@ function turn() {
 }
 
 function remove() {
+  if (editingLocked()) return;
   if (selected === null || previewing()) return;
   items.splice(selected, 1);
   selected = null;
@@ -113,7 +122,7 @@ const CLICK_TOLERANCE = 4;
 let press: { x: number; y: number; onItem: boolean; dragging: boolean; refused: boolean; offsetX: number; offsetZ: number } | null = null;
 
 scene.canvas.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0 || preview) return;
+  if (event.button !== 0 || preview || pending) return;
   const picked = scene.pickItem(event);
   const point = scene.groundPoint(event);
   press = { x: event.clientX, y: event.clientY, onItem: false, dragging: false, refused: false, offsetX: 0, offsetZ: 0 };
@@ -126,7 +135,7 @@ scene.canvas.addEventListener("pointerdown", (event) => {
 });
 
 scene.canvas.addEventListener("pointermove", (event) => {
-  if (!press?.onItem || selected === null) return;
+  if (pending || !press?.onItem || selected === null) return;
   if (!press.dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_TOLERANCE) return;
   press.dragging = true;
   const point = scene.groundPoint(event);
@@ -164,10 +173,7 @@ input.addEventListener("change", async () => {
   if (!file) return;
   try {
     if (previewing()) return;
-    if (pending) {
-      message.textContent = "Idées en cours : attendre la réponse avant d'ouvrir un fichier.";
-      return;
-    }
+    if (editingLocked()) return;
     const next = parseLayout(await file.text(), catalog);
     if (items.length > 0 && !confirm("Remplacer l'aménagement actuel ? Les meubles placés seront remplacés.")) {
       message.textContent = "Ouverture annulée, aménagement conservé.";
@@ -186,6 +192,7 @@ input.addEventListener("change", async () => {
 });
 
 saveButton.addEventListener("click", () => {
+  if (editingLocked()) return;
   if (previewing()) return;
   const blob = new Blob([JSON.stringify(serializeLayout(room, items), null, 2)], { type: "application/json" });
   const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "amenagement.json" });
