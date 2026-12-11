@@ -78,11 +78,12 @@ export function generateTexturePixels(kind: MaterialKind, hex: string, size = 25
       let warm = 0;
 
       if (kind === "wood") {
-        const warp = tileNoise(u, v, 4, 2, seed) * 0.4 + tileNoise(u, v, 8, 4, seed + 7) * 0.16;
-        const ring = Math.sin((u * 9 + warp * 4) * Math.PI * 2) * 0.5 + 0.5;
-        const fiber = tileNoise(u, v, 48, 6, seed + 19);
-        delta = (Math.pow(ring, 0.75) - 0.5) * 0.15 + (fiber - 0.5) * 0.08;
-        warm = delta * 0.04;
+        const warp = tileNoise(u, v, 3, 2, seed) * 0.35 + tileNoise(u, v, 6, 3, seed + 7) * 0.12;
+        const broad = Math.sin((u * 5 + warp * 2.5) * Math.PI * 2) * 0.5 + 0.5;
+        const streak = tileNoise(u, v, 28, 3, seed + 13) - 0.5;
+        const fiber = tileNoise(u, v, 64, 8, seed + 19) - 0.5;
+        delta = (broad - 0.5) * 0.065 + streak * 0.1 + fiber * 0.055;
+        warm = delta * 0.06;
       } else if (kind === "fabric") {
         const wx = Math.sin(u * 48 * Math.PI * 2);
         const wy = Math.sin(v * 48 * Math.PI * 2);

@@ -23,7 +23,7 @@ function scaleUVs(geometry: THREE.BufferGeometry, tileCm: number) {
     const ay = Math.abs(norm.getY(i));
     const az = Math.abs(norm.getZ(i));
     const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
-    if (ay >= ax && ay >= az) uv.setXY(i, x / tileCm, z / tileCm);
+    if (ay >= ax && ay >= az) uv.setXY(i, z / tileCm, x / tileCm);
     else if (az >= ax) uv.setXY(i, x / tileCm, y / tileCm);
     else uv.setXY(i, z / tileCm, y / tileCm);
   }
@@ -36,7 +36,7 @@ function boxGeo(sx: number, sy: number, sz: number, tileCm = WOOD_TILE): THREE.B
   return geo;
 }
 
-function roundedGeo(sx: number, sy: number, sz: number, radius: number, tileCm = WOOD_TILE, segments = 3): THREE.BufferGeometry {
+function roundedGeo(sx: number, sy: number, sz: number, radius: number, tileCm = WOOD_TILE, segments = 2): THREE.BufferGeometry {
   const r = Math.min(radius, sx / 2 - 0.05, sy / 2 - 0.05, sz / 2 - 0.05);
   const geo = new RoundedBoxGeometry(sx, sy, sz, segments, Math.max(0.2, r));
   scaleUVs(geo, tileCm);
@@ -45,7 +45,7 @@ function roundedGeo(sx: number, sy: number, sz: number, radius: number, tileCm =
 
 function cushionGeo(sx: number, sy: number, sz: number, radius: number, dome: number): THREE.BufferGeometry {
   const r = Math.min(radius, sx / 2 - 0.05, sy / 2 - 0.05, sz / 2 - 0.05);
-  const geo = new RoundedBoxGeometry(sx, sy, sz, 4, Math.max(0.2, r));
+  const geo = new RoundedBoxGeometry(sx, sy, sz, 3, Math.max(0.2, r));
   const pos = geo.attributes.position;
   const [hx, hy, hz] = [sx / 2, sy / 2, sz / 2];
   for (let i = 0; i < pos.count; i++) {
@@ -133,8 +133,8 @@ function buildBed(group: THREE.Group, w: number, d: number, h: number, color: st
   const [hw, hd] = [w / 2, d / 2];
   const frame = createMaterial("wood", color, 0);
   const dark = createMaterial("wood", color, -0.32);
-  const mattress = createMaterial("fabric", color, 0.78);
-  const duvet = createMaterial("fabric", color, 0.52);
+  const mattress = createMaterial("fabric", color, 0.8);
+  const duvet = createMaterial("fabric", color, 0.28);
   const pillow = createMaterial("fabric", color, 0.9);
   const headD = 8;
   const footH = 8;
